@@ -503,22 +503,25 @@ ordering rule as everywhere else.
 ### A proxy follows its original receiver
 
 The original behind a proxy can be switched at its origin too, overriding what was switched
-through the proxy. The origin watcher reports every change of the original's IS-04
-`subscription`, and `Engine.followOriginReceiver` brings the proxy in line:
+through the proxy. The origin watcher passes on every change of the original's IS-04
+`subscription` as the registry's feed reports it, and `Engine.followOriginReceiver` shows it
+on the proxy, translated into the proxy's domain — no timers, no polling:
 
 | Original receives | Proxy shows | Proxy's channel |
 |---|---|---|
-| our sender for this proxy | unchanged | kept |
-| nothing (off) | off | torn down |
+| our sender for this proxy | the source it was switched to | kept |
+| active, no sender named, while our channel runs into it | the same | kept |
+| nothing (off) | off | kept |
 | a sender with a copy in the proxy's domain | that copy | torn down |
 | the stream another proxy brought over | that proxy's source | torn down |
-| anything else | active, no sender (as for a hand-given SDP) | torn down |
+| any other sender | active, no sender (as for a hand-given SDP) | torn down |
 
-The original is never patched from there — the origin's choice stands. Our own sender id
-per proxy is stable across switches, so a switch through the proxy never looks foreign.
-At startup only a connection to another sender counts: "off" may be a patch of ours that
-failed, which the channel reports. Switching a proxy off over IS-05 while it shows the
-origin's choice releases the original (`Engine.switchOff`), as switching off any proxy does.
+Only a foreign sender ends the channel, because our own switching never produces one:
+switching a proxy over releases the original and drives it again, and the feed reports
+"off", then our sender. Both are shown as they come. Tearing the channel down on "off" —
+the first version did — killed the switch that was just being made. The original is never
+patched back from here; switching a proxy off over IS-05 while it shows the origin's choice
+releases the original (`Engine.switchOff`), as switching off any proxy does.
 
 ### Browsing a registry: pagination
 

@@ -1202,10 +1202,16 @@ test('a proxy follows its original receiver when that is switched at its origin'
   const proxy = () => state.connection('proxy').active;
   const ourReceiver = () => engine.domainResources('internal').receivers.find((r) => r.id === engine.receiverNmosId('proxy'))!;
 
-  // In step: our own sender on the original — nothing happens.
+  // Switching over through the proxy releases the original and drives it again; the feed
+  // reports "off", then our sender. Both are passed on as they come — the channel stays.
+  await engine.activate('proxy', conn);
+  original(null, false);
+  await until(() => !proxy().master_enable, 'the off in between is shown');
+  assert.ok(state.channelFor('proxy'), 'but the channel is not touched by it');
   original(engine.senderNmosId('proxy'), true);
-  await new Promise((r) => setTimeout(r, 100));
-  assert.ok(state.channelFor('proxy'), 'still running');
+  await until(() => proxy().master_enable && proxy().sender_id === ORIGIN_SENDER, 'our sender again: the source it was switched to');
+  assert.deepEqual(ourReceiver().subscription, { sender_id: ORIGIN_SENDER, active: true });
+  const patchesBefore = partner.patches.length;
 
   // Switched at the origin to a sender we have a copy of: the proxy shows that copy.
   original(partner.senderId, true);
@@ -1213,7 +1219,7 @@ test('a proxy follows its original receiver when that is switched at its origin'
   await until(() => proxy().sender_id === copySender, 'the proxy shows the copy of the new sender');
   assert.equal(proxy().master_enable, true);
   assert.equal(state.channelFor('proxy'), undefined, 'its own channel is gone — nobody takes that stream');
-  assert.equal(partner.patches.length, 1, 'the original is not touched: the origin decided');
+  assert.equal(partner.patches.length, patchesBefore, 'the original is not touched: the origin decided');
   assert.deepEqual(ourReceiver().subscription, { sender_id: copySender, active: true });
 
   // To something we cannot name here: active, without a sender.
@@ -1222,18 +1228,17 @@ test('a proxy follows its original receiver when that is switched at its origin'
 
   // Switched off through the proxy while it shows the origin's choice: the original is
   // released, as with any proxy.
-  state.connection('proxy').active.master_enable = true;
   await engine.switchOff('proxy');
-  assert.equal(partner.patches.length, 2, 'released');
+  assert.equal(partner.patches.length, patchesBefore + 1, 'released');
   assert.equal((partner.patches.at(-1)!.body as { master_enable?: boolean }).master_enable, false);
 
   // Switched off at the origin: the proxy is off.
   original(null, false);
   await until(() => !proxy().master_enable, 'the proxy is off');
   assert.deepEqual(ourReceiver().subscription, { sender_id: null, active: false });
-  assert.equal(partner.patches.length, 2, 'nothing sent back to the origin');
+  assert.equal(partner.patches.length, patchesBefore + 1, 'nothing sent back to the origin');
 
   // Switched through the proxy again: driven as before.
   await engine.activate('proxy', conn);
-  assert.equal(partner.patches.length, 3);
+  assert.equal(partner.patches.length, patchesBefore + 2);
 });

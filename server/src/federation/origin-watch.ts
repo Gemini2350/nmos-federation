@@ -57,10 +57,10 @@ interface Deps {
    */
   onBack?: (registryId: string) => void;
   /**
-   * A watched receiver's IS-04 subscription changed — or was seen for the first time
-   * (`first`), which covers what changed while nobody was watching.
+   * A watched receiver's IS-04 subscription as the registry reports it, whenever it
+   * changes — the first report included, which covers what changed while nobody watched.
    */
-  onReceiverState?: (target: WatchTarget, subscription: { sender_id: string | null; active: boolean }, first: boolean) => void;
+  onReceiverState?: (target: WatchTarget, subscription: { sender_id: string | null; active: boolean }) => void;
   /** Devices copied 1:1: their registries are watched even before they have a copy. */
   followed?: () => { registryId: string; deviceId: string }[];
   /** A followed device has a sender or receiver nothing is bound to yet. */
@@ -216,7 +216,7 @@ export class OriginWatcher {
         const now = { sender_id: item.post.subscription.sender_id ?? null, active: !!item.post.subscription.active };
         const prev = sub.subscriptions.get(id);
         sub.subscriptions.set(id, JSON.stringify(now));
-        if (prev !== JSON.stringify(now)) this.deps.onReceiverState?.(target, now, prev === undefined);
+        if (prev !== JSON.stringify(now)) this.deps.onReceiverState?.(target, now);
       }
       if (target.kind === 'sender' && target.version !== version) this.deps.onChange(target, version);
       if (before !== undefined && before !== version) this.deps.onModified?.(target);

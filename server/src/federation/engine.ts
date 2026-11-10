@@ -106,8 +106,8 @@ export class Engine {
       },
       onGone: (target) => this.emit({ type: 'origin-gone', registryId: target.registryId, originId: target.originId }),
       onModified: (target) => this.emit({ type: 'origin-changed', registryId: target.registryId, originId: target.originId }),
-      onReceiverState: (target, sub, first) =>
-        void this.followOriginReceiver(target.registryId, target.originId, sub, first).catch((e) =>
+      onReceiverState: (target, sub) =>
+        void this.followOriginReceiver(target.registryId, target.originId, sub).catch((e) =>
           log.warn({ origin: target.originId, err: String(e) }, 'proxy did not follow its original receiver'),
         ),
       onBack: (registryId) => this.emit({ type: 'origin-back', registryId }),
@@ -1626,59 +1626,62 @@ export class Engine {
   }
 
   /**
-   * A proxy shows what its original receiver does.
+   * A proxy shows what its original receiver does — the state the registry's feed
+   * reports, passed on as it arrives, translated into the proxy's domain.
    *
-   * Its original can be patched at its origin too — by a controller there, overriding
-   * what was switched through the proxy. Until now the proxy went on claiming its old
-   * connection and kept its channel (NAT, published sender) for a stream nobody took.
+   * The original can be switched at its origin too, by a controller there. Before, the
+   * proxy went on claiming its old connection. The original's IS-04 subscription decides:
+   *  - our own sender for this proxy (or active without naming one, while our channel
+   *    runs into it): the source the proxy was switched to;
+   *  - off: off;
+   *  - a sender that exists in the proxy's domain too — a copy of it, or the source
+   *    behind another proxy: that sender;
+   *  - any other: active without a sender, as IS-05 has it for an SDP given by hand.
    *
-   * The original's IS-04 subscription decides, read from the registry's change feed:
-   *  - our own sender for this proxy: in step, nothing to do;
-   *  - off: the proxy is off;
-   *  - a sender that exists in the proxy's domain too — a sender copy of it, or the
-   *    source behind another proxy — the proxy shows that sender;
-   *  - any other: the proxy is active without a sender, as IS-05 has it for an SDP
-   *    given by hand. Its stream is not ours to name.
-   * In all but the first the proxy's channel goes, without releasing the original. The
-   * original is never patched from here: the origin's choice stands.
-   *
-   * At startup (`first`) only a connection to another sender counts. "Off" may just be
-   * a patch of ours that failed, and that is reported on the channel, not undone.
+   * Only a connection to a foreign sender ends the proxy's channel (without releasing
+   * the original — the origin decided). Our own switching never produces one: switching
+   * a proxy over releases the original and drives it again, and the feed reports "off",
+   * then our sender. Both are only shown; the channel is never touched by "off". Nothing
+   * is ever patched back to the origin from here.
    */
-  async followOriginReceiver(
-    registryId: string,
-    originId: string,
-    sub: { sender_id: string | null; active: boolean },
-    first = false,
-  ): Promise<void> {
+  async followOriginReceiver(registryId: string, originId: string, sub: { sender_id: string | null; active: boolean }): Promise<void> {
     for (const vrx of this.cfg.receivers) {
       const proxy = vrx.proxyFor;
       if (!proxy || proxy.registryId !== registryId || proxy.receiverId !== originId) continue;
-      if (sub.active && sub.sender_id === this.senderNmosId(vrx.id)) continue;
-      if (!sub.active && first) continue;
       const channel = this.deps.state.channelFor(vrx.id);
-      // Our own patch did not take: the original never was ours, so nothing was overridden.
-      if (!sub.active && channel?.remoteReceiver && !channel.remoteReceiver.connected) continue;
+      const running = channel?.state === 'active' && !!channel.remoteReceiver?.connected;
+      const ours = sub.active && (sub.sender_id === this.senderNmosId(vrx.id) || (!sub.sender_id && running));
+      const foreign = sub.active && !!sub.sender_id && !ours;
 
-      const next = this.proxyStateFor(vrx, sub);
+      const next = ours ? this.ownState(vrx.id, channel) : this.proxyStateFor(vrx, sub);
+      if (!next) continue;
       const conn = this.deps.state.connection(vrx.id);
       const same =
         conn.active.master_enable === next.master_enable &&
         conn.active.sender_id === next.sender_id &&
         conn.active.transport_file.data === next.transport_file.data;
-      if (same && !channel) continue;
+      if (same && !(foreign && channel)) continue;
 
-      log.info(
-        { proxy: vrx.label, origin: originId, sender: sub.sender_id, active: sub.active },
-        'original receiver switched at its origin — the proxy follows',
-      );
-      if (channel) await this.deactivate(vrx.id, { releaseRemote: false });
+      log.info({ proxy: vrx.label, origin: originId, sender: sub.sender_id, active: sub.active }, 'original receiver changed — the proxy shows it');
+      if (foreign && channel) await this.deactivate(vrx.id, { releaseRemote: false });
       conn.active = next;
       conn.staged = structuredClone(next);
       await this.deps.state.save();
       await this.syncRegistries();
       this.emit({ type: 'devices' });
     }
+  }
+
+  /** The source a proxy was switched to, from its running channel; null when none runs. */
+  private ownState(vrxId: string, channel: Channel | undefined): ConnectionState | null {
+    if (channel?.state !== 'active') return null;
+    return {
+      ...emptyConnection(),
+      sender_id: channel.originSenderId,
+      master_enable: true,
+      transport_file: { data: channel.originSdp, type: 'application/sdp' },
+      transport_params: this.deps.state.connection(vrxId).active.transport_params,
+    };
   }
 
   /**
