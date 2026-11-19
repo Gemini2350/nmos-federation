@@ -334,6 +334,9 @@ export function registerRestApi(
           ...vrx,
           origin: mirror ? { label: mirror.originLabel, registryId: mirror.registryId } : null,
           offline: !!mirror?.originMissing,
+          // What a controller sees on it. A proxy can show a connection without a
+          // channel of ours: its original was switched at its origin.
+          connected: state.connection(vrx.id).active.master_enable,
           groupHint: hints.get(vrx.id) ?? null,
         };
       }),

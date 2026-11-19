@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import {
   api,
   registryUrl,
@@ -12,11 +13,11 @@ import {
 } from '../api';
 import RegistryStatusTable from '../components/RegistryStatusTable.vue';
 import InfoHint from '../components/InfoHint.vue';
+import ArmButton from '../components/ArmButton.vue';
+import { fail, notify } from '../toast';
 
 const cfg = ref<Config | null>(null);
 const issues = ref<Issue[]>([]);
-const error = ref<string | null>(null);
-const saved = ref(false);
 const probe = ref<Record<string, string>>({});
 const registryStatus = ref<RegistryStatus[]>([]);
 const hostInterfaces = ref<HostInterface[]>([]);
@@ -61,23 +62,22 @@ async function refresh() {
     cfg.value = await api.config();
     hostInterfaces.value = await api.interfaces().catch(() => []);
     await loadRegistryStatus();
-    error.value = null;
+    fail(null);
   } catch (e) {
-    error.value = (e as Error).message;
+    fail((e as Error).message);
   }
 }
 
 async function save() {
   if (!cfg.value) return;
-  saved.value = false;
   try {
     const res = await api.saveConfig(cfg.value);
     issues.value = res.issues;
-    saved.value = true;
-    error.value = null;
+    notify(res.issues.length ? 'Saved, with remarks.' : 'Saved.');
+    fail(null);
     await refresh();
   } catch (e) {
-    error.value = (e as Error).message;
+    fail((e as Error).message);
   }
 }
 
@@ -155,10 +155,10 @@ async function runCleanup() {
     cleanupResult.value = total
       ? `Removed ${total}: ${res.registries.filter((r) => r.removed.length).map((r) => `${r.registry} (${r.removed.length})`).join(', ')}`
       : 'Nothing left over — the registries match the configuration.';
-    error.value = null;
+    fail(null);
     await loadRegistryStatus();
   } catch (e) {
-    error.value = (e as Error).message;
+    fail((e as Error).message);
   } finally {
     busy.value = false;
   }
@@ -170,9 +170,9 @@ async function askReset() {
   try {
     const res = await api.reset(false);
     resetPlan.value = res.wouldRemove ?? null;
-    error.value = null;
+    fail(null);
   } catch (e) {
-    error.value = (e as Error).message;
+    fail((e as Error).message);
   } finally {
     busy.value = false;
   }
@@ -186,10 +186,10 @@ async function doReset() {
     cleanupResult.value = `Reset done — ${removed} registry resource(s) removed.`;
     resetPlan.value = null;
     issues.value = [];
-    error.value = null;
+    fail(null);
     await refresh();
   } catch (e) {
-    error.value = (e as Error).message;
+    fail((e as Error).message);
   } finally {
     busy.value = false;
   }
@@ -199,9 +199,9 @@ async function runDiscovery() {
   discovering.value = true;
   try {
     discovery.value = await api.discover();
-    error.value = null;
+    fail(null);
   } catch (e) {
-    error.value = (e as Error).message;
+    fail((e as Error).message);
   } finally {
     discovering.value = false;
   }
@@ -223,11 +223,23 @@ function useDiscovered(url: string) {
       version: 'v1.3',
       enabled: true,
     });
-    saved.value = false;
-  } catch {
-    error.value = `cannot parse ${url}`;
+    } catch {
+    fail(`cannot parse ${url}`);
   }
 }
+
+/** One part of the settings at a time; which one is kept in the address, so a reload stays on it. */
+const TABS = [
+  { id: 'domains', label: 'Domains' },
+  { id: 'registries', label: 'Registries' },
+  { id: 'nat', label: 'NAT and switches' },
+  { id: 'maintenance', label: 'Maintenance' },
+] as const;
+type Tab = (typeof TABS)[number]['id'];
+const route = useRoute();
+const router = useRouter();
+const tab = computed<Tab>(() => TABS.find((t) => t.id === route.query['tab'])?.id ?? 'domains');
+const show = (id: Tab) => void router.replace({ query: { tab: id } });
 
 onMounted(refresh);
 </script>
@@ -235,34 +247,35 @@ onMounted(refresh);
 <template>
   <div class="head">
     <h2>Settings</h2>
-    <div>
+    <span class="right row">
       <button @click="check">Check</button>
-      <button @click="save">Save</button>
-    </div>
+      <button class="primary" @click="save">Save</button>
+    </span>
   </div>
-  <p v-if="error" class="bad">{{ error }}</p>
-  <p v-if="saved" class="ok">Saved.</p>
-  <ul v-if="issues.length" class="issues">
-    <li v-for="(i, n) in issues" :key="n" :class="i.level === 'error' ? 'bad' : 'warn'">{{ i.level }}: {{ i.message }}</li>
-  </ul>
+  <div class="tabs">
+    <button v-for="t in TABS" :key="t.id" :class="['tab', { active: tab === t.id }]" @click="show(t.id)">{{ t.label }}</button>
+  </div>
+  <div v-if="issues.length" class="card issues">
+    <div v-for="(i, n) in issues" :key="n" class="state"><span :class="['led', i.level === 'error' ? 'bad' : 'warn']"></span>{{ i.message }}</div>
+  </div>
 
   <template v-if="cfg">
-    <!-- ── Domains: identity and reachability only. Everything NAT-related lives in
-         the NAT section at the bottom, where the plant is described. ── -->
-    <section>
+    <!-- ── Domains: identity and reachability only. Everything NAT-related lives under
+         NAT and switches, where the plant is described. ── -->
+    <section v-show="tab === 'domains'" class="card">
       <div class="head">
         <h3>
           Domains
           <InfoHint wide>
             A domain is one network with its own registry view. One for your own facility, one per partner.
             Everything about how a domain hangs on the switches — its L3 interfaces, its fabric order and its
-            multicast pool — is configured further down under <strong>NAT</strong>, because that describes the
+            multicast pool — is configured under <strong>NAT and switches</strong>, because that describes the
             plant rather than the domain's identity.
           </InfoHint>
         </h3>
-        <button @click="addDomain">Add domain</button>
+        <button class="right" @click="addDomain">Add domain</button>
       </div>
-      <table class="grid">
+      <div class="scroll-x"><table class="grid">
         <colgroup>
           <col style="width: 22%" /><col style="width: 15%" /><col style="width: 31%" />
           <col style="width: 16%" /><col style="width: 9%" /><col style="width: 7%" />
@@ -298,8 +311,8 @@ onMounted(refresh);
             <td><input v-model="d.label" /></td>
             <td>
               <select v-model="d.kind">
-                <option value="internal">our own facility</option>
-                <option value="external">partner</option>
+                <option value="internal">Our own facility</option>
+                <option value="external">Partner</option>
               </select>
             </td>
             <td>
@@ -314,263 +327,279 @@ onMounted(refresh);
             </td>
             <td><input v-model="d.iface.name" /></td>
             <td><input type="checkbox" v-model="d.enabled" /></td>
-            <td><button @click="cfg.domains.splice(i, 1)">×</button></td>
+            <td class="end"><button class="plain" title="Remove" @click="cfg.domains.splice(i, 1)">✕</button></td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
     </section>
 
     <!-- ── Registries ── -->
-    <section>
-      <div class="head">
-        <h3>
-          Registries
-          <InfoHint wide>
-            Each registry belongs to one domain, and several per domain is the normal case when partners share
-            a network. Enter IP and port — the URL is assembled from them and shown in the last column, so a
-            typo is visible before saving.
-          </InfoHint>
-        </h3>
-        <button @click="addRegistry">Add registry</button>
-      </div>
-      <table class="grid">
-        <colgroup>
-          <col style="width: 14%" /><col style="width: 11%" /><col style="width: 11%" /><col style="width: 15%" />
-          <col style="width: 7%" /><col style="width: 5%" /><col style="width: 10%" /><col style="width: 9%" />
-          <col style="width: 14%" /><col style="width: 4%" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Domain</th>
-            <th>Mode<InfoHint text="manual: the address below. dnssd: found over DNS-SD, see the DNS-SD block underneath." /></th>
-            <th>IP / hostname<InfoHint text="In dnssd mode this is the search domain instead — leave it empty to use the ones the host got from DHCP." /></th>
-            <th>Port<InfoHint text="Registration API port. Defaults to 80; nmos-cpp configured with a single http_port typically listens on 8010." /></th>
-            <th>TLS</th>
-            <th>Version</th>
-            <th>Enabled</th>
-            <th>Address<InfoHint text="Assembled from IP, port and TLS. A port that matches the scheme's default is left out, because a strict registry rejects a URI that spells it out." /></th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(r, i) in cfg.registries" :key="i" :title="`internal key: ${r.id}`">
-            <td><input v-model="r.label" /></td>
-            <td><select v-model="r.domainId"><option v-for="d in cfg.domains" :key="d.id" :value="d.id">{{ d.label }}</option></select></td>
-            <td><select v-model="r.mode"><option value="manual">manual</option><option value="dnssd">dnssd</option></select></td>
-            <td>
-              <input v-if="r.mode === 'manual'" v-model="r.ip" placeholder="192.168.11.100" />
-              <span v-else class="muted">found by DNS-SD</span>
-            </td>
-            <td><input type="number" min="1" max="65535" v-model.number="r.port" :disabled="r.mode === 'dnssd'" :placeholder="String(DEFAULT_REGISTRY_PORT)" /></td>
-            <td><input type="checkbox" v-model="r.tls" :disabled="r.mode === 'dnssd'" /></td>
-            <td><select v-model="r.version"><option value="v1.3">v1.3</option><option value="v1.2">v1.2</option></select></td>
-            <td><input type="checkbox" v-model="r.enabled" /></td>
-            <td class="derived"><code>{{ registryUrl(r) ?? (r.mode === 'dnssd' ? 'via DNS-SD' : '—') }}</code></td>
-            <td><button @click="cfg.registries.splice(i, 1)">×</button></td>
-          </tr>
-        </tbody>
-      </table>
-
-      <h4>
-        Current status
-        <InfoHint text="Reflects what is actually running, not what is in the form above — save first for a changed address to show up here." />
-      </h4>
-      <RegistryStatusTable :registries="registryStatus" show-test @probed="loadRegistryStatus" />
-
-      <h4>
-        DNS-SD
-        <InfoHint wide>
-          Both unicast DNS-SD and mDNS (<code>.local</code>) are queried, and both the current
-          <code>_nmos-register._tcp</code> and the older <code>_nmos-registration._tcp</code> service name.
-          The search domains come from the host — under <code>network_mode: host</code> those are the ones
-          DHCP handed out, so there is nothing to configure. The result lists every name that was queried,
-          so a miss is diagnosable.
-        </InfoHint>
-      </h4>
-      <div class="row">
-        <button :disabled="discovering" @click="runDiscovery">{{ discovering ? 'searching…' : 'Discover now' }}</button>
-        <button :disabled="discovering" @click="api.refreshDiscovery().then(loadRegistryStatus)" title="drop cached addresses so the next contact resolves again">
-          Re-resolve
-        </button>
-      </div>
-      <template v-if="discovery">
-        <p class="hint">
-          Host search domains: <code>{{ discovery.searchDomains.join(', ') || 'none in resolv.conf' }}</code>
-        </p>
-        <table v-if="discovery.found.length">
-          <thead><tr><th>Instance</th><th>Address</th><th>Versions</th><th>pri</th><th>Via</th><th></th></tr></thead>
+    <template v-if="tab === 'registries'">
+      <section class="card">
+        <div class="head">
+          <h3>
+            Registries
+            <InfoHint wide>
+              Each registry belongs to one domain, and several per domain is the normal case when partners share
+              a network. Enter IP and port — the URL is assembled from them and shown in the last column, so a
+              typo is visible before saving.
+            </InfoHint>
+          </h3>
+          <button class="right" @click="addRegistry">Add registry</button>
+        </div>
+        <div class="scroll-x"><table class="grid">
+          <colgroup>
+            <col style="width: 14%" /><col style="width: 11%" /><col style="width: 11%" /><col style="width: 15%" />
+            <col style="width: 7%" /><col style="width: 5%" /><col style="width: 10%" /><col style="width: 8%" />
+            <col style="width: 14%" /><col style="width: 5%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Domain</th>
+              <th>Mode<InfoHint text="manual: the address below. dnssd: found over DNS-SD, see the DNS-SD block underneath." /></th>
+              <th>IP or hostname<InfoHint text="In dnssd mode this is the search domain instead — leave it empty to use the ones the host got from DHCP." /></th>
+              <th>Port<InfoHint text="Registration API port. Defaults to 80; nmos-cpp configured with a single http_port typically listens on 8010." /></th>
+              <th>TLS</th>
+              <th>Version</th>
+              <th>Enabled</th>
+              <th>Address<InfoHint text="Assembled from IP, port and TLS. A port that matches the scheme's default is left out, because a strict registry rejects a URI that spells it out." /></th>
+              <th></th>
+            </tr>
+          </thead>
           <tbody>
-            <tr v-for="d in discovery.found" :key="d.instance + d.url">
-              <td>{{ d.instance }}<small>{{ d.serviceType }} in {{ d.domain }}</small></td>
+            <tr v-for="(r, i) in cfg.registries" :key="i" :title="`internal key: ${r.id}`">
+              <td><input v-model="r.label" /></td>
+              <td><select v-model="r.domainId"><option v-for="d in cfg.domains" :key="d.id" :value="d.id">{{ d.label }}</option></select></td>
+              <td><select v-model="r.mode"><option value="manual">manual</option><option value="dnssd">dnssd</option></select></td>
               <td>
-                <code>{{ d.url }}</code>
-                <small v-if="d.addressSource === 'instance-name'" class="warn">
-                  announced {{ d.host }}, which does not resolve — address taken from the instance name
-                </small>
-                <small v-else-if="d.address && d.host !== d.address">announced {{ d.host }}</small>
+                <input v-if="r.mode === 'manual'" v-model="r.ip" placeholder="192.168.11.100" />
+                <small v-else>Found by DNS-SD</small>
               </td>
-              <td>{{ d.versions.join(', ') || '—' }}</td>
-              <td>{{ d.priority }}</td>
-              <td>{{ d.via }}</td>
-              <td><button @click="useDiscovered(d.url)">Add as registry</button></td>
+              <td><input type="number" min="1" max="65535" v-model.number="r.port" :disabled="r.mode === 'dnssd'" :placeholder="String(DEFAULT_REGISTRY_PORT)" /></td>
+              <td><input type="checkbox" v-model="r.tls" :disabled="r.mode === 'dnssd'" /></td>
+              <td><select v-model="r.version"><option value="v1.3">v1.3</option><option value="v1.2">v1.2</option></select></td>
+              <td><input type="checkbox" v-model="r.enabled" /></td>
+              <td><small>{{ registryUrl(r) ?? (r.mode === 'dnssd' ? 'Via DNS-SD' : '—') }}</small></td>
+              <td class="end"><button class="plain" title="Remove" @click="cfg.registries.splice(i, 1)">✕</button></td>
             </tr>
           </tbody>
-        </table>
-        <p v-else class="warn">Nothing found.</p>
-        <details v-if="discovery.tried.length || discovery.notes.length">
-          <summary>What was queried</summary>
-          <ul class="queried">
-            <li v-for="(t, n) in discovery.tried" :key="'t' + n"><code>{{ t }}</code></li>
-            <li v-for="(n2, n) in discovery.notes" :key="'n' + n" class="warn">{{ n2 }}</li>
-          </ul>
-        </details>
-      </template>
-    </section>
+        </table></div>
+      </section>
+
+      <section class="card">
+        <div class="head">
+          <h3>
+            Current status
+            <InfoHint text="Reflects what is actually running, not what is in the form above — save first for a changed address to show up here." />
+          </h3>
+        </div>
+        <RegistryStatusTable :registries="registryStatus" show-test @probed="loadRegistryStatus" />
+      </section>
+
+      <section class="card">
+        <div class="head">
+          <h3>
+            DNS-SD
+            <InfoHint wide>
+              Both unicast DNS-SD and mDNS (<code>.local</code>) are queried, and both the current
+              <code>_nmos-register._tcp</code> and the older <code>_nmos-registration._tcp</code> service name.
+              The search domains come from the host — under <code>network_mode: host</code> those are the ones
+              DHCP handed out, so there is nothing to configure. The result lists every name that was queried,
+              so a miss is diagnosable.
+            </InfoHint>
+          </h3>
+          <span class="right row">
+            <button :disabled="discovering" @click="runDiscovery">{{ discovering ? 'Searching…' : 'Discover now' }}</button>
+            <button :disabled="discovering" title="Drop cached addresses so the next contact resolves again." @click="api.refreshDiscovery().then(loadRegistryStatus)">Re-resolve</button>
+          </span>
+        </div>
+        <template v-if="discovery">
+          <p class="sub">Host search domains: {{ discovery.searchDomains.join(', ') || 'none in resolv.conf' }}</p>
+          <table v-if="discovery.found.length">
+            <thead><tr><th>Instance</th><th>Address</th><th>Versions</th><th>Priority</th><th>Via</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="d in discovery.found" :key="d.instance + d.url">
+                <td>{{ d.instance }}<small>{{ d.serviceType }} in {{ d.domain }}</small></td>
+                <td>
+                  {{ d.url }}
+                  <small v-if="d.addressSource === 'instance-name'" class="warn">
+                    Announced {{ d.host }}, which does not resolve — address taken from the instance name.
+                  </small>
+                  <small v-else-if="d.address && d.host !== d.address">Announced {{ d.host }}</small>
+                </td>
+                <td>{{ d.versions.join(', ') || '—' }}</td>
+                <td>{{ d.priority }}</td>
+                <td>{{ d.via }}</td>
+                <td class="end"><button @click="useDiscovered(d.url)">Add as registry</button></td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-else class="warn">Nothing found.</p>
+          <details v-if="discovery.tried.length || discovery.notes.length">
+            <summary>What was queried</summary>
+            <ul class="queried">
+              <li v-for="(t, n) in discovery.tried" :key="'t' + n">{{ t }}</li>
+              <li v-for="(n2, n) in discovery.notes" :key="'n' + n" class="warn">{{ n2 }}</li>
+            </ul>
+          </details>
+        </template>
+        <p v-else class="sub">Searches the network for registries and lists what answers.</p>
+      </section>
+    </template>
 
     <!-- ── NAT: the plant. How each domain hangs on each switch, and the pools. ── -->
-    <section class="nat">
-      <h3>
-        NAT
-        <InfoHint wide>
-          This section describes the plant: how each domain hangs on the switches, and which addresses may be
-          handed out. The software only configures the switch — the essence never passes through it.
-        </InfoHint>
-      </h3>
-      <div class="row">
-        <label class="check">
-          <input type="checkbox" v-model="cfg.nat.enabled" />
-          <span>NAT enabled<InfoHint wide>
-            With NAT off, every SDP is copied verbatim and no switch is touched. That is the right mode when
-            the address plans of the houses involved do not collide and the networks are already routed.
-          </InfoHint></span>
-        </label>
-        <label>
-          <span>Driver<InfoHint text="mock logs the switch commands instead of sending them — the whole federation becomes visible in your controller without touching the network. Start here." /></span>
-          <select v-model="cfg.nat.driver"><option value="arista-eapi">arista-eapi</option><option value="mock">mock</option></select>
-        </label>
-        <label>
-          <span>NAT group from<InfoHint text="EOS requires the source and destination rule of one translation to share a group number. They are per switch, not per domain, so this range is the upper bound for simultaneous channels across all domains." /></span>
-          <input type="number" v-model.number="cfg.nat.groupIdRange[0]" />
-        </label>
-        <label><span>to</span><input type="number" v-model.number="cfg.nat.groupIdRange[1]" /></label>
-      </div>
-
-      <h4>Switches</h4>
-      <article v-for="fabric in (['red', 'blue'] as const)" :key="fabric" class="box">
+    <template v-if="tab === 'nat'">
+      <section class="card">
+        <div class="head">
+          <h3>
+            NAT
+            <InfoHint wide>
+              This part describes the plant: how each domain hangs on the switches, and which addresses may be
+              handed out. The software only configures the switch — the essence never passes through it.
+            </InfoHint>
+          </h3>
+        </div>
         <div class="row">
-          <strong :class="fabric">{{ fabric }}</strong>
+          <label class="check">
+            <input type="checkbox" v-model="cfg.nat.enabled" />
+            <span>NAT enabled<InfoHint wide>
+              With NAT off, every SDP is copied verbatim and no switch is touched. That is the right mode when
+              the address plans of the houses involved do not collide and the networks are already routed.
+            </InfoHint></span>
+          </label>
+          <label>
+            <span>Driver<InfoHint text="mock logs the switch commands instead of sending them — the whole federation becomes visible in your controller without touching the network. Start here." /></span>
+            <select v-model="cfg.nat.driver"><option value="arista-eapi">arista-eapi</option><option value="mock">mock</option></select>
+          </label>
+          <label>
+            <span>NAT group from<InfoHint text="EOS requires the source and destination rule of one translation to share a group number. They are per switch, not per domain, so this range is the upper bound for simultaneous channels across all domains." /></span>
+            <input type="number" v-model.number="cfg.nat.groupIdRange[0]" />
+          </label>
+          <label><span>to</span><input type="number" v-model.number="cfg.nat.groupIdRange[1]" /></label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="head"><h3>Switches</h3></div>
+        <div v-for="fabric in (['red', 'blue'] as const)" :key="fabric" class="row switch">
+          <span :class="['tag', fabric]">{{ fabric }}</span>
           <label><span>Host</span><input v-model="cfg.nat.switches[fabric].host" /></label>
           <label><span>User</span><input v-model="cfg.nat.switches[fabric].user" /></label>
           <label><span>Password</span><input type="password" v-model="cfg.nat.switches[fabric].password" /></label>
-          <label class="check"><input type="checkbox" v-model="cfg.nat.switches[fabric].tls" /><span>HTTPS</span></label>
           <label>
             <span>Join<InfoHint text="How the switch is made to pull the original stream and emit the translated one: a static IGMP join on the interfaces, PIM when the switch is last hop anyway, or nothing if the far side joins by itself." /></span>
             <select v-model="cfg.nat.switches[fabric].join">
               <option value="igmpStatic">igmpStatic</option><option value="pim">pim</option><option value="none">none</option>
             </select>
           </label>
+          <label class="check"><input type="checkbox" v-model="cfg.nat.switches[fabric].tls" /><span>HTTPS</span></label>
           <button @click="probeSwitch(fabric)">Test</button>
           <small>{{ probe[fabric] ?? '' }}</small>
         </div>
-      </article>
+      </section>
 
-      <h4>
-        How each domain hangs on the switches
-        <InfoHint wide>
-          For a channel, ingress is the <em>source</em> domain's interface and egress the <em>target</em>
-          domain's — both on the same switch. That is why the interfaces belong to the domain rather than to
-          the switch, and why direction needs no special case.
-        </InfoHint>
-      </h4>
-      <table class="grid">
-        <colgroup>
-          <col style="width: 18%" /><col style="width: 14%" /><col style="width: 14%" />
-          <col style="width: 16%" /><col style="width: 14%" /><col style="width: 9%" /><col style="width: 15%" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th>Domain</th>
-            <th>L3 on red<InfoHint text="This domain's interface on the red switch — SVI, routed port or port-channel." /></th>
-            <th>L3 on blue<InfoHint text="The same on the blue switch." /></th>
-            <th>
-              First m= line
-              <InfoHint wide>
-                Which fabric the first media section of an incoming SDP belongs to; the other leg takes the
-                other fabric. This is configuration, not something read out of the stream — the plant already
-                states where each domain hangs, and guessing it from a source address would only add a way to
-                silently NAT a stream onto the wrong fabric. For a redundant SDP the order comes from the
-                <code>a=mid:</code> values named in <code>a=group:DUP</code>.
-              </InfoHint>
-            </th>
-            <th>
-              Pool base
-              <InfoHint wide>
-                The range handed out for senders created <em>in</em> this domain. Addresses go out in pairs —
-                even is blue, odd is red — and a pair is reserved even for a single-leg source, so the base
-                address must be even.
-              </InfoHint>
-            </th>
-            <th>Pairs</th>
-            <th>
-              Source NAT
-              <InfoHint wide>
-                Also translates the source address, one per fabric at the same index as the group pair. Usually
-                necessary: with only the group translated, the stream keeps a source IP from the foreign
-                network, which SSM (<code>a=source-filter</code>) and RPF on the far side will not accept.
-              </InfoHint>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(d, i) in cfg.domains" :key="i">
-            <td><strong>{{ d.label }}</strong></td>
-            <td><input v-model="d.switchInterface.red" placeholder="Vlan101" /></td>
-            <td><input v-model="d.switchInterface.blue" placeholder="Vlan102" /></td>
-            <td>
-              <select v-model="d.firstLeg"><option value="red">red</option><option value="blue">blue</option></select>
-            </td>
-            <td><input v-model="d.pool.base" placeholder="239.200.0.0" /></td>
-            <td><input type="number" min="1" v-model.number="d.pool.pairs" /></td>
-            <td class="snat">
-              <label class="check"><input type="checkbox" :checked="!!d.pool.sourceNat" @change="toggleSourceNat(i)" /> on</label>
-              <template v-if="d.pool.sourceNat">
-                <input v-model="d.pool.sourceNat.red" placeholder="red base" />
-                <input v-model="d.pool.sourceNat.blue" placeholder="blue base" />
-              </template>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
+      <section class="card">
+        <div class="head">
+          <h3>
+            How each domain hangs on the switches
+            <InfoHint wide>
+              For a channel, ingress is the <em>source</em> domain's interface and egress the <em>target</em>
+              domain's — both on the same switch. That is why the interfaces belong to the domain rather than to
+              the switch, and why direction needs no special case.
+            </InfoHint>
+          </h3>
+        </div>
+        <div class="scroll-x"><table class="grid">
+          <colgroup>
+            <col style="width: 16%" /><col style="width: 13%" /><col style="width: 13%" />
+            <col style="width: 12%" /><col style="width: 14%" /><col style="width: 9%" /><col style="width: 23%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Domain</th>
+              <th>L3 on red<InfoHint text="This domain's interface on the red switch — SVI, routed port or port-channel." /></th>
+              <th>L3 on blue<InfoHint text="The same on the blue switch." /></th>
+              <th>
+                First m= line
+                <InfoHint wide>
+                  Which fabric the first media section of an incoming SDP belongs to; the other leg takes the
+                  other fabric. This is configuration, not something read out of the stream — the plant already
+                  states where each domain hangs, and guessing it from a source address would only add a way to
+                  silently NAT a stream onto the wrong fabric. For a redundant SDP the order comes from the
+                  <code>a=mid:</code> values named in <code>a=group:DUP</code>.
+                </InfoHint>
+              </th>
+              <th>
+                Pool base
+                <InfoHint wide>
+                  The range handed out for senders created <em>in</em> this domain. Addresses go out in pairs —
+                  even is blue, odd is red — and a pair is reserved even for a single-leg source, so the base
+                  address must be even.
+                </InfoHint>
+              </th>
+              <th>Pairs</th>
+              <th>
+                Source NAT
+                <InfoHint wide>
+                  Also translates the source address, one per fabric at the same index as the group pair. Usually
+                  necessary: with only the group translated, the stream keeps a source IP from the foreign
+                  network, which SSM (<code>a=source-filter</code>) and RPF on the far side will not accept.
+                </InfoHint>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(d, i) in cfg.domains" :key="i">
+              <td class="mid"><strong>{{ d.label }}</strong></td>
+              <td><input v-model="d.switchInterface.red" placeholder="Vlan101" /></td>
+              <td><input v-model="d.switchInterface.blue" placeholder="Vlan102" /></td>
+              <td>
+                <select v-model="d.firstLeg"><option value="red">red</option><option value="blue">blue</option></select>
+              </td>
+              <td><input v-model="d.pool.base" placeholder="239.200.0.0" /></td>
+              <td><input type="number" min="1" v-model.number="d.pool.pairs" /></td>
+              <td>
+                <div class="snat">
+                  <label class="check"><input type="checkbox" :checked="!!d.pool.sourceNat" @change="toggleSourceNat(i)" /> On</label>
+                  <template v-if="d.pool.sourceNat">
+                    <input v-model="d.pool.sourceNat.red" placeholder="Red base" />
+                    <input v-model="d.pool.sourceNat.blue" placeholder="Blue base" />
+                  </template>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table></div>
+      </section>
+    </template>
 
     <!-- ── Maintenance ── -->
-    <section class="maint">
-      <h3>
-        Maintenance
-        <InfoHint wide>
-          <strong>Remove leftovers</strong> asks each registry for everything belonging to our nodes and
-          deletes whatever the current configuration does not call for. That is the only way resources from an
-          earlier run can be found: the record of what was registered is not kept across a restart, so they
-          have to be identified by querying the registry.
-        </InfoHint>
-      </h3>
-      <p v-if="cleanupResult" class="ok">{{ cleanupResult }}</p>
+    <section v-show="tab === 'maintenance'" class="card">
+      <div class="head">
+        <h3>
+          Maintenance
+          <InfoHint wide>
+            <strong>Remove leftovers</strong> asks each registry for everything belonging to our nodes and
+            deletes whatever the current configuration does not call for. That is the only way resources from an
+            earlier run can be found: the record of what was registered is not kept across a restart, so they
+            have to be identified by querying the registry.
+          </InfoHint>
+        </h3>
+      </div>
+      <p v-if="cleanupResult" class="state"><span class="led ok"></span>{{ cleanupResult }}</p>
       <div class="row">
         <button :disabled="busy" @click="runCleanup">Remove leftovers from the registries</button>
         <button :disabled="busy" @click="askReset">Factory reset…</button>
       </div>
       <div v-if="resetPlan" class="confirm">
-        <p class="warn">
+        <p>
           A factory reset tears down every channel, removes everything this installation put into the
           registries, and wipes the configuration and state back to defaults. It cannot be undone.
         </p>
-        <p>
-          It would remove:
-          <code v-for="(n, k) in resetPlan" :key="k">{{ k }}: {{ n }}&nbsp;</code>
-        </p>
+        <p>It would remove: <span v-for="(n, k) in resetPlan" :key="k">{{ k }}: {{ n }}&nbsp;&nbsp;</span></p>
         <div class="row">
-          <button :disabled="busy" class="danger" @click="doReset">Yes, reset everything</button>
+          <ArmButton label="Reset everything" confirm="Click again to reset" :disabled="busy" @go="doReset" />
           <button :disabled="busy" @click="resetPlan = null">Cancel</button>
         </div>
       </div>
@@ -579,46 +608,32 @@ onMounted(refresh);
 </template>
 
 <style scoped>
-.head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-.head button { margin-left: 0.5rem; }
-section { margin-bottom: 2.5rem; }
-section.nat { border-top: 1px solid #8884; padding-top: 1.25rem; }
-section.maint { border-top: 1px solid #8884; padding-top: 1.25rem; }
-.confirm { border: 1px solid #d24b3e88; border-radius: 6px; padding: 0.9rem; margin-top: 0.75rem; }
-.confirm code { margin-right: 0.5rem; }
-button.danger { background: #d24b3e; color: #fff; border-color: #d24b3e; }
-.box { border: 1px solid #8884; border-radius: 6px; padding: 0.9rem; margin-bottom: 0.75rem; }
-.row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-bottom: 0.5rem; }
-label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; }
-label.check { flex-direction: row; align-items: center; gap: 0.35rem; }
-label > span { display: inline-flex; align-items: center; white-space: nowrap; }
-input, select { padding: 0.3rem 0.4rem; }
-input[type='number'] { width: 6rem; }
+.head .row { align-items: center; }
+.tabs { display: flex; gap: 2px; flex-wrap: wrap; margin-bottom: 12px; }
+.issues { margin-bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
+.issues .state { white-space: normal; }
+section.card + section.card { margin-top: 12px; }
+.switch { align-items: flex-end; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.switch:last-child { border-bottom: 0; }
+.switch .tag { align-self: center; min-width: 3.2rem; text-align: center; }
+.switch .check, .switch button, .switch small { align-self: center; }
+.tag.red { background: var(--bad); }
+.tag.blue { background: var(--accent); }
+.confirm { border: 1px solid var(--bad); border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
 /* Fixed layout, or every keystroke reflows the table: with the default auto layout a
    column is sized from its content, so typing a longer name silently moves every field
    in the row — and the name column of the NAT table below with it. */
-table.grid { table-layout: fixed; }
-table.grid th { white-space: nowrap; }
-td input, td select { width: 100%; box-sizing: border-box; min-width: 0; }
+table.grid { table-layout: fixed; min-width: 860px; }
+td input, td select { width: 100%; min-width: 0; }
 td input[type='checkbox'] { width: auto; }
-td { overflow-wrap: anywhere; }
-td small { display: block; opacity: 0.55; }
-.ro { opacity: 0.6; background: #8881; cursor: not-allowed; }
-.muted { opacity: 0.55; font-size: 0.8rem; }
-.snat { display: flex; gap: 0.3rem; align-items: center; }
-.snat input { width: 7rem; }
-.derived code { font-size: 0.8rem; opacity: 0.8; white-space: nowrap; }
-.issues { padding-left: 1.2rem; }
-.hint { font-size: 0.8rem; opacity: 0.75; max-width: 62rem; }
-h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.8; }
-h4 { margin: 1.5rem 0 0.25rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
-details { font-size: 0.85rem; margin-top: 0.5rem; }
-summary { cursor: pointer; opacity: 0.75; }
-.queried { margin: 0.4rem 0 0; padding-left: 1.2rem; }
-.queried li { opacity: 0.8; }
-.ok { color: #2e9e4f; }
-.bad { color: #d24b3e; }
-.warn { color: #c08a2e; }
-.red { color: #d24b3e; }
-.blue { color: #3a78c9; }
+td { overflow-wrap: anywhere; vertical-align: middle; }
+.end { text-align: right; }
+.snat { display: flex; gap: 6px; align-items: center; }
+.snat .check { flex: none; white-space: nowrap; }
+.snat > input { flex: 1; }
+.row > label.check { align-self: flex-end; padding-bottom: 6px; }
+.switch > label.check { padding-bottom: 0; }
+details { margin-top: 8px; }
+summary { cursor: pointer; color: var(--dim); }
+.queried { margin: 6px 0 0; padding-left: 18px; color: var(--dim); }
 </style>

@@ -210,21 +210,20 @@ const span = computed(() => props.colClasses.length + 2);
    column's width. The extra columns' classes come from the parent through colClasses. */
 table.grouped { table-layout: fixed; width: 100%; border-collapse: collapse; }
 table.grouped td { overflow-wrap: anywhere; }
-.c-check { width: 2.2rem; }
-.c-ess { width: 18%; }
-.c-cur { width: 22%; }
-.c-state { width: 9rem; }
-tr.node { cursor: pointer; background: #8881; border-top: 1px solid #8884; }
-tr.node:hover, tr.device:hover { background: #8882; }
+.c-check { width: 30px; }
+.c-ess { width: 22%; }
+.c-cur { width: 24%; }
+.c-state { width: 7.5rem; }
+tr.node { cursor: pointer; background: var(--panel2); }
+tr.node:hover, tr.device:hover { background: var(--accent-soft); }
 tr.device { cursor: pointer; }
-tr.device > td:nth-child(2) { padding-left: 1.3rem; }
-tr.item > td.name { padding-left: 2.6rem; font-weight: 600; }
-tr.ticked { background: #4a8ad41a; }
-tr.inactive > td { opacity: 0.45; }
-tr.inactive > td:first-child { opacity: 1; }
-.chev { display: inline-block; width: 1rem; opacity: 0.6; }
+tr.device > td:nth-child(2) { padding-left: 20px; }
+tr.item > td.name { padding-left: 38px; font-weight: 600; }
+tr.ticked { background: var(--accent-soft); }
+tr.inactive > td { color: var(--off); }
+.chev { display: inline-block; width: 16px; color: var(--dim); }
 .chev.hidden { visibility: hidden; }
-.meta { opacity: 0.6; margin-left: 0.4rem; font-size: 0.8rem; }
+.meta { margin-left: 6px; display: inline; }
 .placeholder { visibility: hidden; }
-.empty { opacity: 0.6; font-style: italic; }
+.empty { color: var(--dim); }
 </style>

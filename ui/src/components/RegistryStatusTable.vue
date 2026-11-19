@@ -12,12 +12,14 @@ const probeResult = ref<Record<string, { ok: boolean; text: string }>>({});
 const testing = ref<string | null>(null);
 
 const LABEL: Record<RegistryStatus['state'], string> = {
-  ok: 'ok',
-  degraded: 'degraded',
-  down: 'unreachable',
-  unknown: 'not contacted yet',
-  disabled: 'disabled',
+  ok: 'Ok',
+  degraded: 'Degraded',
+  down: 'Unreachable',
+  unknown: 'Not contacted yet',
+  disabled: 'Disabled',
 };
+
+const TONE: Record<RegistryStatus['state'], string> = { ok: 'ok', degraded: 'warn', down: 'bad', unknown: 'off', disabled: 'off' };
 
 /** "1 node, 2 devices, 1 sender" — what this registry actually holds of ours. */
 function breakdown(r: RegistryStatus): string {
@@ -56,6 +58,7 @@ async function test(r: RegistryStatus) {
 </script>
 
 <template>
+  <div class="scroll-x">
   <table class="registries">
     <colgroup>
       <col style="width: 18%" /><col style="width: 8%" /><col style="width: 22%" /><col style="width: 11%" />
@@ -75,10 +78,10 @@ async function test(r: RegistryStatus) {
         </td>
         <td>{{ domainName(r.domainId) }}</td>
         <td>
-          <code v-if="r.url">{{ r.url }}</code><small v-else>not resolved</small>
+          <template v-if="r.url">{{ r.url }}</template><small v-else>Not resolved</small>
           <small v-if="r.via">via {{ r.via === 'unicast' ? 'unicast DNS-SD' : 'mDNS' }}</small>
         </td>
-        <td><span class="dot" :class="r.state"></span>{{ LABEL[r.state] }}</td>
+        <td><span class="state"><span :class="['led', TONE[r.state]]"></span>{{ LABEL[r.state] }}</span></td>
         <td :title="breakdown(r)">{{ r.resources.total }}</td>
         <td>{{ heartbeat(r) }}</td>
         <td :class="r.error ? 'err' : 'note'">{{ r.error || r.note || '' }}</td>
@@ -92,25 +95,15 @@ async function test(r: RegistryStatus) {
       </tr>
     </tbody>
   </table>
+  </div>
 </template>
 
 <style scoped>
 /* Fixed, so a status flipping between "never" and "12 s ago · 3 failed since" does not
    resize the columns under the operator's eyes. */
 .registries { table-layout: fixed; }
-.registries td small { display: block; opacity: 0.6; }
 .registries td { overflow-wrap: anywhere; }
-.registries th { white-space: nowrap; }
-.registries code { font-size: 0.8rem; }
-.dot { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; margin-right: 0.45rem; vertical-align: middle; }
-.dot.ok { background: #2e9e4f; }
-.dot.degraded { background: #c08a2e; }
-.dot.down { background: #d24b3e; }
-.dot.unknown { background: #8888; }
-.dot.disabled { background: #8884; }
-.err { color: #d24b3e; max-width: 22rem; }
-.note { opacity: 0.7; font-size: 0.8rem; }
-.test small { display: block; white-space: nowrap; }
-.ok { color: #2e9e4f; }
-.bad { color: #d24b3e; }
+.err { color: var(--bad); }
+.note { color: var(--dim); font-size: var(--fs-sub); }
+.test small { white-space: nowrap; }
 </style>

@@ -89,12 +89,13 @@ Virtual Device "Eigenes Haus ⇄ Partner A"   ← the node, named by you
 
 ## Copying existing resources
 
-The **Virtual Devices** page has a second half for this, on the left: browse a registry and copy what is
-already there, without going through a virtual receiver.
+Open a device on the **Virtual devices** page and choose *Add from registry*: the registry
+opens beside the device's ports, and what you tick is copied into it — without going through
+a virtual receiver.
 
 - **Sender copy** — reads the original's SDP from its manifest, NATs the stream into
-  the virtual device's other domain and publishes the copy there. *Refresh* re-reads the manifest if
-  the origin changed.
+  the virtual device's other domain and publishes the copy there. *Re-read SDP* reads the manifest
+  again; changes of the origin are followed by themselves.
 - **Receiver proxy** — creates a proxy receiver in the virtual device's other domain. Connect a stream
   to it and the original receiver in the other registry is driven over IS-05, so the
   essence actually arrives. The original has to advertise an `sr-ctrl` control;
@@ -102,12 +103,14 @@ already there, without going through a virtual receiver.
 
 Both hang off a device, and through it off its virtual device, which supplies the registries and
 the NAT setting. Copies keep their original's **natural grouping** (BCP-002-01 group
-hints), and every port can be put into a group of its own on the Virtual Devices page. The direction comes from the registry you copy from: a copy always runs
-into the virtual device's other domain. Each copy can be renamed and given its own registries.
+hints), and every port can be put into a group of its own in its opened row. The direction comes from the registry you copy from: a copy always runs
+into the virtual device's other domain. Each copy can be renamed and given its own registries;
+tick several ports to share or remove them in one go.
 
 ### Copying a whole device 1:1
 
-**Copy 1:1** beside a device in the registry list copies all of its senders and receivers into
+*Copy device 1:1* on a virtual device lists a registry's devices; **Copy 1:1** beside one
+copies all of its senders and receivers into
 a device of its own, named after the original — and keeps it that way: the registry's change
 feed reports what the original gains, and it is copied within seconds. Nothing is polled. A
 device on this virtual device already holding copies of the original is taken over rather than

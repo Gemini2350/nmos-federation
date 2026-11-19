@@ -331,15 +331,35 @@ federated sender, a port or source change, and `master_enable: false`. A PATCH t
 re-states the current values succeeds. The pool pair stays reserved; an in-place
 update from the original keeps the chosen group, a full rebuild returns to the pool's.
 
-### One page for bridges and copies
+### The GUI: tiles, one device per page, the registry on demand
 
-The Bridges page is split in two: on the left a registry's senders and receivers — the
-source, with search and node → device grouping (`RegistryBrowser.vue`) — on the right
-the bridges with their devices — the target. Clicking a device makes it the target of
-the copy buttons on the left; what is copied appears in it at once. Everything a copy
-needs sits on its own row: name, group and role, where it is shared, its state (the
-whole story in the tooltip), Refresh and Remove. Devices collapse to one line — how many ports, and in red anything offline, failed or not connected — open on a click of the chevron, all at once per bridge, and the target opens after a copy; which are open is remembered in the browser. Below 1100 px the halves stack. The old
-`#/copy` link redirects there.
+Three pages. **Status** leads with a line of health, then a list of what is wrong — per
+device, so 75 proxies of one box that is switched off are one entry — then the registries
+and the channels. A channel is shown by the names of what it carries (source → port, grouped
+by device); its multicast addresses, NAT group and registries are in the opened row.
+
+**Virtual devices** (`VirtualDevices.vue`) shows every bridge with its devices as tiles: how
+many receivers and senders, where they come from, and in a word how they are doing, with a
+red border when something is offline or failed. A tile opens the device's own page
+(`DeviceDetail.vue`, `#/virtual-devices/<id>`), where receivers and senders are **one** list
+— `ports.ts` turns virtual receivers, receiver proxies and sender copies into one shape. A
+row says what the port is, what it is connected to and its state; group and role, where it
+is shared, the stream's addresses and Remove are in the opened row. Filters (receivers,
+senders, problems), a search, and ticking several ports to share or remove them at once.
+
+The registry (`RegistryBrowser.vue`) is not on screen all the time. It opens beside the
+content from the place a copy goes to, so the target is never in doubt: *Add from registry*
+on a device ticks senders and receivers into that device; *Copy device 1:1* on a bridge
+lists the registry's devices. Only registries in one of the bridge's two domains are
+offered. Below 1100 px the two halves stack. The old `#/bridges` and `#/copy` links
+redirect to the tiles.
+
+**Settings** has a tab per part: domains, registries, NAT and switches, maintenance.
+
+The look is shared with AES67eleven (`ui/src/style.css`): light only, one font family and
+four text styles — page title, body, secondary grey, bold for names. Pages refresh from the
+backend's event socket (`live.ts`); a burst of events is folded into one more read.
+Destructive buttons arm on the first click and act on the second (`ArmButton.vue`).
 
 ### Name and sharing per copy
 

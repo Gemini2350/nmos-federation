@@ -111,25 +111,36 @@ export interface Device {
   bridgeId: string;
   receiverIds: string[];
   follows?: DeviceFollow;
-  receivers?: (VirtualReceiver & { origin?: { label: string; registryId: string } | null; offline?: boolean; groupHint?: GroupHint | null })[];
+  receivers?: DeviceReceiver[];
   /** Sender copies on this device: no virtual receiver, but ports on it all the same. */
-  senderCopies?: {
-    id: string;
-    name: string;
-    originLabel: string;
-    registryId: string;
-    from: string | null;
-    to: string | null;
-    state: string | null;
-    error: string | null;
-    group: string | null;
-    role: string | null;
-    groupHint: GroupHint | null;
-  }[];
+  senderCopies?: SenderCopy[];
   bridge?: Bridge | null;
   detached?: boolean;
   /** The original device's IS-12 / IS-08, passed through because every port is a copy of it. */
   passthrough?: { from: string; domainId: string; apis: string[] } | null;
+}
+
+/** A receiver as the device list carries it: a virtual one, or the proxy of an original. */
+export type DeviceReceiver = VirtualReceiver & {
+  origin?: { label: string; registryId: string } | null;
+  offline?: boolean;
+  /** Shown as connected to a controller — with or without a channel of ours. */
+  connected?: boolean;
+  groupHint?: GroupHint | null;
+};
+
+export interface SenderCopy {
+  id: string;
+  name: string;
+  originLabel: string;
+  registryId: string;
+  from: string | null;
+  to: string | null;
+  state: string | null;
+  error: string | null;
+  group: string | null;
+  role: string | null;
+  groupHint: GroupHint | null;
 }
 
 export interface VirtualReceiver {
@@ -260,6 +271,8 @@ export interface Channel {
   targetDomain: string;
   state: string;
   originSenderId: string | null;
+  /** Name of the sender connected to a receiver, as its registry knows it. */
+  originSenderLabel?: string | null;
   legs: { fabric: 'red' | 'blue'; group: string; source: string | null; port: number }[];
   allocation: { index: number; groups: Fabric2<string>; sources: Fabric2<string> | null; natGroupId: number } | null;
   senderSdp: string | null;

@@ -43,7 +43,7 @@ server/src/
   tools/switch-preview.ts   prints a channel's EOS commands
   config/                   domains, registries, NAT, validation
   api/rest.ts               REST + WebSocket for the GUI
-ui/                         Vue 3 + Vite: channels, devices, copy, settings
+ui/                         Vue 3 + Vite: status, virtual devices (tiles → device page), settings
 ```
 
 Everything is testable without hardware: `switch/mock.ts` logs the commands and
@@ -118,6 +118,11 @@ Everything is testable without hardware: `switch/mock.ts` logs the commands and
   reports is shown as it comes (`followOriginReceiver`) — no timers. Only a foreign sender
   ends the channel: our own switch-over passes through "off", and tearing down on "off"
   killed the switch being made. Nothing is patched back to the origin.
+- **The GUI has one look, in `ui/src/style.css`** (shared with AES67eleven, light only): one
+  font family and four text styles — 17px title, 14px body, 12.5px grey secondary, 600 for
+  names. No monospace, no capitals for headings, no grey by opacity, no colours outside the
+  tokens. New views use the global classes (`card`, `tag`, `led`, `chip`, `kv`) rather than
+  their own. A device's ports are one list (`ports.ts`), never a table per kind.
 - **`.dockerignore` matters.** Without it the build context carries both
   `node_modules` trees and "load build context" takes minutes on a virtiofs-backed
   Docker host.

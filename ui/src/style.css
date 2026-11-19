@@ -1,0 +1,128 @@
+/*
+ * One look for the whole GUI, shared with AES67eleven: light only, one font family and
+ * four text styles — page title (17px), body (14px), secondary (12.5px, grey) and bold
+ * for names. No monospace, no capitals for headings, no grey made by opacity.
+ */
+:root {
+  color-scheme: light;
+  --bg: #f4f5f7;
+  --panel: #ffffff;
+  --panel2: #f1f3f6;
+  --line: #e3e6eb;
+  --text: #1b2330;
+  --dim: #6b7586;
+  --accent: #2f6fed;
+  --accent-soft: #e9f0fe;
+  --ok: #2e9e5b;
+  --warn: #d98a00;
+  --bad: #d9443a;
+  --off: #a3acba;
+  --line-strong: #c9ced8;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.04);
+  --fs-sub: 12.5px;
+}
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
+#app { display: flex; flex-direction: column; overflow: hidden; }
+
+/* ---- text ---- */
+h2 { font-size: 17px; font-weight: 600; margin: 0; }
+h3 { font-size: 14px; font-weight: 600; margin: 0; display: flex; align-items: center; }
+strong, b { font-weight: 600; }
+small, .sub { font-size: var(--fs-sub); color: var(--dim); }
+code { font: inherit; font-variant-numeric: tabular-nums; }
+p { margin: 0.5rem 0; }
+.ok { color: var(--ok); }
+.bad { color: var(--bad); }
+.warn { color: var(--warn); }
+.muted { color: var(--dim); }
+
+/* ---- nav ---- */
+#nav { display: flex; align-items: center; gap: 2px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; margin-right: 18px; white-space: nowrap; }
+.tab { padding: 7px 14px; color: var(--dim); border-radius: 8px; font-weight: 600; text-decoration: none; cursor: pointer; border: 0; background: transparent; box-shadow: none; }
+.tab:hover { color: var(--text); background: var(--panel2); }
+.tab.router-link-active, .tab.active { background: var(--accent-soft); color: var(--accent); }
+main { flex: 1; overflow-y: auto; padding: 16px; scrollbar-gutter: stable; }
+.page { max-width: 1440px; margin: 0 auto; }
+
+/* ---- surfaces ---- */
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); }
+.card + .card { margin-top: 12px; }
+.head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.head .right, .right { margin-left: auto; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.kv { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 6px 12px; align-items: baseline; }
+.kv > :nth-child(odd) { color: var(--dim); font-size: var(--fs-sub); }
+
+/* ---- marks ---- */
+.tag { display: inline-block; font-size: var(--fs-sub); font-weight: 600; padding: 1px 8px; border-radius: 6px; color: #fff; background: var(--accent); white-space: nowrap; flex: none; }
+.tag.rx { background: var(--ok); }
+.tag.off { background: var(--off); }
+.tag.bad { background: var(--bad); }
+.tag.warn { background: var(--warn); }
+.led { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--off); margin-right: 6px; flex: none; }
+.led.ok { background: var(--ok); }
+.led.warn { background: var(--warn); }
+.led.bad { background: var(--bad); }
+.state { display: inline-flex; align-items: center; white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip { padding: 3px 10px; border-radius: 7px; background: var(--panel2); color: var(--text); font-size: var(--fs-sub); font-weight: 400; border: 1px solid transparent; box-shadow: none; cursor: pointer; }
+.chip:hover { border-color: var(--accent); }
+.chip.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+/* ---- controls ---- */
+button {
+  padding: 5px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+button:hover:not(:disabled) { border-color: var(--line-strong); }
+button:active:not(:disabled) { transform: translateY(1px); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+button.plain { border-color: transparent; background: transparent; box-shadow: none; color: var(--dim); padding: 2px 6px; }
+button.plain:hover:not(:disabled) { color: var(--text); background: var(--panel2); border-color: transparent; }
+input, select, textarea { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 5px 9px; font: inherit; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+input[type='checkbox'] { accent-color: var(--accent); margin: 0; }
+input[type='number'] { width: 5.5rem; }
+label { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sub); color: var(--dim); }
+label > span { display: inline-flex; align-items: center; white-space: nowrap; }
+label.check { flex-direction: row; align-items: center; gap: 6px; font-size: 14px; color: var(--text); }
+label input, label select { font-size: 14px; }
+
+/* ---- tables ---- */
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; color: var(--dim); font-weight: 600; font-size: var(--fs-sub); padding: 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; vertical-align: top; }
+tr:last-child > td { border-bottom: 0; }
+/* A table that would be crushed on a narrow screen scrolls sideways instead. */
+.scroll-x { overflow-x: auto; }
+.scroll-x > table { min-width: 660px; }
+td small { display: block; }
+
+/* ---- messages that float over the page instead of pushing it down ---- */
+.toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; max-width: min(36rem, calc(100vw - 32px)); z-index: 60; }
+.toast { margin: 0; padding: 9px 13px; border-radius: 10px; background: var(--text); color: #fff; box-shadow: 0 6px 18px rgba(16, 24, 40, 0.22); }
+.toast.bad { background: var(--bad); cursor: pointer; }
+
+@media (max-width: 900px) {
+  main { padding: 8px; }
+  .brand span { display: none; }
+  .tab { padding: 7px 9px; }
+}

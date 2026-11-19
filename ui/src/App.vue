@@ -1,28 +1,21 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router';
+import { RouterLink, RouterView, useRoute } from 'vue-router';
+import { failure, notice } from './toast';
+
+// A device's own page belongs to the same tab as the list it was opened from.
+const route = useRoute();
 </script>
 
 <template>
-  <header>
-    <h1><img src="/icon.svg" alt="" width="24" height="24" />NMOS Federation</h1>
-    <nav>
-      <RouterLink to="/status">Status</RouterLink>
-      <RouterLink to="/virtual-devices">Virtual Devices</RouterLink>
-      <RouterLink to="/settings">Settings</RouterLink>
-    </nav>
+  <header id="nav">
+    <span class="brand"><img src="/icon.svg" alt="" width="22" height="22" /><span>NMOS Federation</span></span>
+    <RouterLink class="tab" to="/status">Status</RouterLink>
+    <RouterLink class="tab" :class="{ active: route.path.startsWith('/virtual-devices/') }" to="/virtual-devices">Virtual devices</RouterLink>
+    <RouterLink class="tab" to="/settings">Settings</RouterLink>
   </header>
-  <main><RouterView /></main>
+  <main><div class="page"><RouterView /></div></main>
+  <div class="toasts" aria-live="polite">
+    <p v-if="failure" class="toast bad" title="Click to dismiss" @click="failure = null">{{ failure }}</p>
+    <p v-if="notice" class="toast">{{ notice }}</p>
+  </div>
 </template>
-
-<style>
-:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-body { margin: 0; }
-header { display: flex; gap: 2rem; align-items: baseline; padding: 1rem 1.5rem; border-bottom: 1px solid #8884; }
-h1 { font-size: 1.1rem; margin: 0; display: flex; align-items: center; gap: 0.5rem; }
-nav { display: flex; gap: 1rem; }
-nav a { text-decoration: none; opacity: 0.7; }
-nav a.router-link-active { opacity: 1; font-weight: 600; }
-main { padding: 1.5rem; }
-table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; padding: 0.4rem 0.75rem; border-bottom: 1px solid #8883; font-variant-numeric: tabular-nums; }
-</style>

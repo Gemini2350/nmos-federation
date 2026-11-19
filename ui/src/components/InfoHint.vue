@@ -72,31 +72,21 @@ async function show() {
 </template>
 
 <style scoped>
-.info {
-  position: relative;
-  display: inline-block;
-  margin-left: 0.3rem;
-  cursor: help;
-  outline: none;
-  vertical-align: middle;
-}
+.info { position: relative; display: inline-block; margin-left: 6px; cursor: help; outline: none; vertical-align: middle; }
 .q {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 0.95rem;
-  height: 0.95rem;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
-  border: 1px solid currentColor;
-  font-size: 0.65rem;
-  font-weight: 700;
+  border: 1px solid var(--off);
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 600;
   line-height: 1;
-  opacity: 0.55;
 }
-.info:hover .q,
-.info:focus .q {
-  opacity: 1;
-}
+.info:hover .q, .info:focus .q { border-color: var(--accent); color: var(--accent); }
 </style>
 
 <style>
@@ -104,24 +94,19 @@ async function show() {
 .bubble {
   position: fixed;
   box-sizing: border-box; /* padding and border inside the width we computed */
-  z-index: 50;
+  z-index: 70;
   max-height: calc(100vh - 16px);
   overflow: auto;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid #8886;
-  border-radius: 6px;
-  background: Canvas;
-  color: CanvasText;
-  box-shadow: 0 6px 20px #0003;
-  font-size: 0.8rem;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--text);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(16, 24, 40, 0.22);
+  font-size: 12.5px;
   font-weight: 400;
   line-height: 1.45;
-  text-transform: none;
-  letter-spacing: normal;
   white-space: normal;
   text-align: left;
 }
-.bubble code {
-  font-size: 0.95em;
-}
+.bubble strong { font-weight: 600; }
 </style>

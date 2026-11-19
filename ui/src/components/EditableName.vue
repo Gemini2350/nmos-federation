@@ -73,12 +73,12 @@ function cancel(e: Event) {
   color: inherit;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 3px;
-  padding: 0.05rem 0.25rem;
-  margin-left: -0.3rem;
+  border-radius: 6px;
+  padding: 1px 5px;
+  margin-left: -6px;
   max-width: 100%;
 }
-.name:hover:not(:disabled) { border-color: #8886; }
-.name:focus { border-color: #4a8ad4; outline: none; background: #8881; }
-.name::placeholder { color: inherit; opacity: 0.45; font-style: italic; }
+.name:hover:not(:disabled) { background: var(--panel2); }
+.name:focus { border-color: var(--accent); outline: 2px solid var(--accent-soft); background: var(--panel); }
+.name::placeholder { color: var(--dim); }
 </style>
