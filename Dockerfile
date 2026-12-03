@@ -22,6 +22,11 @@ COPY server/package*.json ./
 RUN npm ci --omit=dev || npm install --omit=dev
 COPY --from=server /server/dist ./dist
 COPY --from=ui /ui/dist ./public
+# What the About page reports. The build context has no .git, so the commit has to be
+# handed in; last in the file, so a new commit does not rebuild the layers above.
+ARG BUILD_COMMIT=""
+ARG BUILD_DATE=""
+ENV BUILD_COMMIT=$BUILD_COMMIT BUILD_DATE=$BUILD_DATE
 VOLUME ["/config"]
 EXPOSE 8080
 CMD ["node", "dist/index.js"]

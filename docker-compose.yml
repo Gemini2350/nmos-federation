@@ -1,6 +1,12 @@
 services:
   nmos-federation:
-    build: .
+    build:
+      context: .
+      # Shown on Settings → About. Empty unless the shell sets them, e.g.
+      #   BUILD_COMMIT=$(git rev-parse --short HEAD) BUILD_DATE=$(date -u +%FT%TZ) docker compose up -d --build
+      args:
+        BUILD_COMMIT: ${BUILD_COMMIT:-}
+        BUILD_DATE: ${BUILD_DATE:-}
     image: gemini2350/nmos-federation:latest
     container_name: nmos-federation
     # Required: the software needs one interface with a real IP per domain

@@ -71,6 +71,14 @@ test('every bodyless action of the GUI answers as the browser calls it', async (
     await rm(dir, { recursive: true, force: true });
   });
 
+  // The About page: the version is the package's, and a build that was told nothing
+  // about itself says null rather than making something up.
+  const info = (await app.inject({ url: '/api/about' })).json();
+  assert.match(info.version, /^\d+\.\d+\.\d+/);
+  assert.ok(info.commit === null || /^[0-9a-f]{7,}(-dirty)?$/.test(info.commit), `commit ${info.commit}`);
+  assert.equal(info.built, null);
+  assert.ok(!Number.isNaN(Date.parse(info.started)));
+
   for (const url of ['/api/reconcile', '/api/cleanup', '/api/discovery/refresh', '/api/switch/red/probe', '/api/reset']) {
     const res = await app.inject({ ...browserPost, url });
     assert.notEqual(res.statusCode, 400, `${url} answered 400: ${res.body}`);

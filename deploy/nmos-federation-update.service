@@ -17,7 +17,9 @@ WorkingDirectory=@REPO@
 # --ff-only refuses to merge, so local changes on the host never produce a merge commit.
 ExecStart=-/usr/bin/git pull --ff-only
 # Idempotent: without new commits the build is served from cache and takes seconds.
-ExecStart=@DOCKER@ compose up -d --build --remove-orphans
+# The commit and time go in as build arguments, for Settings → About. "$$" is systemd's
+# way of leaving the "$" to the shell, "%%" its way of writing a "%".
+ExecStart=/bin/sh -c 'BUILD_COMMIT=$$(git rev-parse --short HEAD) BUILD_DATE=$$(date -u +%%FT%%TZ) exec @DOCKER@ compose up -d --build --remove-orphans'
 RemainAfterExit=yes
 # A rebuild after a pull runs npm install for server and UI; give it room.
 TimeoutStartSec=900

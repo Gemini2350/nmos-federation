@@ -351,7 +351,18 @@ export interface HostInterface {
   internal: boolean;
 }
 
+/** Which build is running — see GET /api/about. */
+export interface About {
+  version: string;
+  commit: string | null;
+  built: string | null;
+  started: string;
+  host: string;
+  node: string;
+}
+
 export const api = {
+  about: () => req<About>('/about'),
   interfaces: () => req<HostInterface[]>('/interfaces'),
   status: () => req<Status>('/status'),
   config: () => req<Config>('/config'),

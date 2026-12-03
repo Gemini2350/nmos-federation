@@ -14,6 +14,7 @@ import { applyOriginDevice, excludeFromFollow, planDeviceCopy, type DeviceCopyPl
 import { readOrigin, rebindMirrors } from '../federation/rebind.js';
 import type { StateStore } from '../federation/state.js';
 import { log } from '../util/log.js';
+import { about } from '../about.js';
 
 /**
  * REST + WebSocket for the GUI. Everything under /api, live events on /api/events.
@@ -21,6 +22,7 @@ import { log } from '../util/log.js';
  *   GET/PUT  /api/config                       settings (domains, registries, NAT)
  *   POST     /api/config/validate              check without saving
  *   GET      /api/status                       registry/switch reachability, pool usage per domain
+ *   GET      /api/about                        version, commit and build time of what is running
  *   GET      /api/channels                     channel table incl. pool addresses and errors
  *   POST     /api/channels/:receiverId/retry   rebuild a failed channel
  *   DELETE   /api/channels/:receiverId         tear down this receiver's federation
@@ -197,6 +199,7 @@ export function registerRestApi(
   };
 
   app.get('/api/status', async () => engine.status());
+  app.get('/api/about', async () => about());
   app.get('/api/config', async () => store.current);
   app.get('/api/channels', async () => engine.channels());
 

@@ -10,6 +10,7 @@ import {
   type HostInterface,
   type Issue,
   type RegistryStatus,
+  type About,
 } from '../api';
 import RegistryStatusTable from '../components/RegistryStatusTable.vue';
 import InfoHint from '../components/InfoHint.vue';
@@ -23,6 +24,15 @@ const registryStatus = ref<RegistryStatus[]>([]);
 const hostInterfaces = ref<HostInterface[]>([]);
 const discovery = ref<DiscoveryResult | null>(null);
 const discovering = ref(false);
+const about = ref<About | null>(null);
+
+const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+/** "0.1.0 · build 7ceefd1": the number names the release, the commit the exact build. */
+const versionLine = computed(() => {
+  const a = about.value;
+  if (!a) return '';
+  return a.commit ? `Version ${a.version} · build ${a.commit}` : `Version ${a.version}`;
+});
 
 /** Addresses this host actually holds — with network_mode: host, the real ones. */
 const usable = () => hostInterfaces.value.filter((i) => !i.internal);
@@ -234,6 +244,7 @@ const TABS = [
   { id: 'registries', label: 'Registries' },
   { id: 'nat', label: 'NAT and switches' },
   { id: 'maintenance', label: 'Maintenance' },
+  { id: 'about', label: 'About' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
 const route = useRoute();
@@ -242,12 +253,16 @@ const tab = computed<Tab>(() => TABS.find((t) => t.id === route.query['tab'])?.i
 const show = (id: Tab) => void router.replace({ query: { tab: id } });
 
 onMounted(refresh);
+// Apart from the settings: it is worth reading exactly when they do not load.
+onMounted(async () => {
+  about.value = await api.about().catch(() => null);
+});
 </script>
 
 <template>
   <div class="head">
     <h2>Settings</h2>
-    <span class="right row">
+    <span v-if="tab !== 'about'" class="right row">
       <button @click="check">Check</button>
       <button class="primary" @click="save">Save</button>
     </span>
@@ -605,6 +620,44 @@ onMounted(refresh);
       </div>
     </section>
   </template>
+
+  <section v-show="tab === 'about'" class="card about">
+    <div class="title">
+      <img src="/icon.svg" alt="" width="44" height="44" />
+      <div>
+        <h2>NMOS Federation</h2>
+        <small>{{ versionLine || 'Version unknown — the backend did not answer' }}</small>
+      </div>
+    </div>
+    <p>
+      A gateway for exchanging individual signals between separate ST 2110 / NMOS systems. It offers virtual
+      receivers in one domain and publishes what is connected to them as virtual senders in another. The essence
+      does not pass through this software: it runs over multicast NAT on the switches, which this software
+      configures.
+    </p>
+    <div class="kv">
+      <template v-if="about">
+        <span>Build</span>
+        <span>
+          <template v-if="about.commit">{{ about.commit }}</template>
+          <template v-if="about.commit && about.built"> · </template>
+          <template v-if="about.built">{{ when(about.built) }}</template>
+          <template v-if="!about.commit && !about.built">Not recorded — built without BUILD_COMMIT</template>
+        </span>
+        <span>Running since</span><span>{{ when(about.started) }} on {{ about.host }}</span>
+        <span>Runtime</span><span>Node.js {{ about.node }}</span>
+      </template>
+      <span>NMOS</span>
+      <span>IS-04 node and registration, IS-05 connection, IS-13 annotation, BCP-002-01 grouping; IS-12 and IS-08 of an original are passed through</span>
+      <span>Licence</span><span>MIT · © 2026 Gemini2350</span>
+      <span>Source</span>
+      <span><a href="https://github.com/Gemini2350/nmos-federation" target="_blank" rel="noopener">github.com/Gemini2350/nmos-federation</a></span>
+      <span>Docker image</span>
+      <span><a href="https://hub.docker.com/r/gemini2350/nmos-federation" target="_blank" rel="noopener">gemini2350/nmos-federation</a></span>
+      <span>Problems</span>
+      <span><a href="https://github.com/Gemini2350/nmos-federation/issues" target="_blank" rel="noopener">Report an issue</a> — with the version and build above</span>
+    </div>
+  </section>
 </template>
 
 <style scoped>
@@ -619,6 +672,13 @@ section.card + section.card { margin-top: 12px; }
 .switch .check, .switch button, .switch small { align-self: center; }
 .tag.red { background: var(--bad); }
 .tag.blue { background: var(--accent); }
+.about { max-width: 46rem; }
+.about .title { display: flex; align-items: center; gap: 12px; }
+.about p { margin: 12px 0; }
+/* Host names and addresses have no spaces to break at. */
+.about .kv > * { overflow-wrap: anywhere; }
+.about a { color: var(--accent); text-decoration: none; }
+.about a:hover { text-decoration: underline; }
 .confirm { border: 1px solid var(--bad); border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
 /* Fixed layout, or every keystroke reflows the table: with the default auto layout a
    column is sized from its content, so typing a longer name silently moves every field
