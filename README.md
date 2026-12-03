@@ -74,6 +74,11 @@ The **Status** page shows a status line per registry — resolved address, state
 how many of our resources it holds, the age of the last heartbeat and the last error —
 plus a Test button that probes one registry without changing anything.
 
+**Settings → About** shows which version and build is running — worth quoting in a bug
+report. The image from Docker Hub carries its commit; a build of your own does when you
+pass it in: `BUILD_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build`
+(the autostart unit below does).
+
 Then create a **virtual device** between your domain and a partner's — that is the NMOS node
 every registry will show. It carries streams **both ways**. Add **devices** under it, and
 virtual receivers into those; each receiver is offered in one of the two domains and its
@@ -94,8 +99,8 @@ opens beside the device's ports, and what you tick is copied into it — without
 a virtual receiver.
 
 - **Sender copy** — reads the original's SDP from its manifest, NATs the stream into
-  the virtual device's other domain and publishes the copy there. *Re-read SDP* reads the manifest
-  again; changes of the origin are followed by themselves.
+  the virtual device's other domain and publishes the copy there. Changes of the origin are
+  followed by themselves.
 - **Receiver proxy** — creates a proxy receiver in the virtual device's other domain. Connect a stream
   to it and the original receiver in the other registry is driven over IS-05, so the
   essence actually arrives. The original has to advertise an `sr-ctrl` control;
@@ -104,8 +109,8 @@ a virtual receiver.
 Both hang off a device, and through it off its virtual device, which supplies the registries and
 the NAT setting. Copies keep their original's **natural grouping** (BCP-002-01 group
 hints), and every port can be put into a group of its own in its opened row. The direction comes from the registry you copy from: a copy always runs
-into the virtual device's other domain. Each copy can be renamed and given its own registries;
-tick several ports to share or remove them in one go.
+into the virtual device's other domain. Each copy can be renamed, and the registries it is
+shared in are chosen in its row; tick ports to remove them or to share several in one go.
 
 ### Copying a whole device 1:1
 

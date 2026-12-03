@@ -14,9 +14,9 @@ import RegistryBrowser from '../components/RegistryBrowser.vue';
 
 /**
  * One device: its receivers and senders in a single list. A row says what the port is,
- * what it is connected to and how it is doing; everything else — group, where it is
- * shared, the stream's addresses, removing it — is in the opened row. The registry
- * opens beside the list to add more.
+ * what it is connected to, which registries it is shared in — chosen right there — and
+ * how it is doing; group and the stream's addresses are in the opened row. Ports are
+ * removed by ticking them. The registry opens beside the list to add more.
  */
 const props = defineProps<{ id: string }>();
 const route = useRoute();
@@ -92,6 +92,12 @@ const shareNext = (m: Mirror, registryId: string, on: boolean) =>
 
 function toggleShare(m: Mirror, registryId: string, on: boolean) {
   void quietly(() => api.updateMirror(m.id, { registries: shareNext(m, registryId, on) }));
+}
+const onlyShare = (m: Mirror, registryId: string) => m.registries.length === 1 && m.registries[0] === registryId;
+function shareHint(m: Mirror, registryId: string): string {
+  const name = registryName(registryId);
+  if (onlyShare(m, registryId)) return `Shared in ${name} only — a copy stays in at least one registry.`;
+  return m.registries.includes(registryId) ? `Shared in ${name}. Click to take it out.` : `Not shared in ${name}. Click to share it there.`;
 }
 
 async function bulkShare(registryId: string, on: boolean) {
@@ -210,7 +216,23 @@ watch(() => props.id, () => { picked.value = new Set(); open.value = new Set(); 
                 <strong @click.stop><EditableName :value="p.name" @save="(label) => rename(p, label)" /></strong>
                 <small>{{ p.origin }}</small>
               </td>
-              <td><template v-if="p.link">{{ p.link }}<small>{{ p.linkSub }}</small></template><span v-else class="muted">—</span></td>
+              <td>
+                <template v-if="p.link">{{ p.link }}<small v-if="p.linkSub && !(p.kind === 'tx' && p.mirror?.registryChoices.length)">{{ p.linkSub }}</small></template>
+                <span v-else-if="!p.mirror?.registryChoices.length" class="muted">—</span>
+                <!-- Where the copy is shared, chosen without opening the row. -->
+                <div v-if="p.mirror?.registryChoices.length" class="chips share" @click.stop>
+                  <small v-if="p.kind === 'rx'">Shared in</small>
+                  <button
+                    v-for="id in p.mirror.registryChoices"
+                    :key="id"
+                    :class="['chip', { on: p.mirror.registries.includes(id) }]"
+                    :disabled="onlyShare(p.mirror, id)"
+                    :title="shareHint(p.mirror, id)"
+                    :aria-pressed="p.mirror.registries.includes(id)"
+                    @click="toggleShare(p.mirror, id, !p.mirror.registries.includes(id))"
+                  >{{ registryName(id) }}</button>
+                </div>
+              </td>
               <td><span :class="['state', { [p.state.tone]: p.state.tone === 'bad' || p.state.tone === 'warn' }]" :title="p.state.detail"><span :class="['led', p.state.tone]"></span>{{ p.state.word }}</span></td>
               <td class="muted">{{ open.has(p.key) ? '▾' : '▸' }}</td>
             </tr>
@@ -227,23 +249,10 @@ watch(() => props.id, () => { picked.value = new Set(); open.value = new Set(); 
                       <EditableName :value="groupOf(p).role" allow-empty chain="role" :placeholder="groupOf(p).hint?.role ?? 'Role'" @save="(role) => regroup(p, { role })" />
                     </span>
                   </template>
-                  <template v-if="p.mirror?.registryChoices.length">
-                    <span>Shared in</span>
-                    <span class="row">
-                      <label v-for="id in p.mirror.registryChoices" :key="id" class="check">
-                        <input type="checkbox" :checked="p.mirror.registries.includes(id)" :disabled="p.mirror.registries.length === 1 && p.mirror.registries.includes(id)" @change="toggleShare(p.mirror, id, ($event.target as HTMLInputElement).checked)" />
-                        {{ registryName(id) }}
-                      </label>
-                    </span>
-                  </template>
                   <template v-if="p.channel?.legs.length">
                     <span>Stream</span>
                     <span><div v-for="leg in legsOf(p)" :key="leg">{{ leg }}</div><small v-if="!p.channel.allocation">NAT off — the SDP is copied verbatim.</small></span>
                   </template>
-                </div>
-                <div class="row actions">
-                  <button v-if="p.copy" :disabled="busy" title="Re-read the original's SDP now. Changes are followed automatically." @click="run(() => api.refreshMirror(p.copy!.id))">Re-read SDP</button>
-                  <ArmButton label="Remove" :disabled="busy" @go="remove([p])" />
                 </div>
               </td>
             </tr>
@@ -327,7 +336,14 @@ tr.port:hover, tr.port.open, tr.detail { background: var(--panel2); }
 tr.port.picked { background: var(--accent-soft); }
 tr.port.open > td { border-bottom-color: transparent; }
 tr.port .state.bad, tr.port .state.warn { font-weight: 600; }
-.detail .actions { margin: 12px 0 4px; }
+.share { gap: 4px; margin-top: 3px; }
+.share small { display: inline; margin-right: 2px; }
+/* On a row that is itself grey when hovered, a chip needs an outline to stay a button. */
+.share .chip { background: var(--panel); border-color: var(--line); color: var(--dim); padding: 1px 8px; }
+.share .chip:hover:not(:disabled) { border-color: var(--accent); }
+.share .chip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+/* The one registry a copy cannot leave: not a choice, but still what the row says. */
+.share .chip:disabled { cursor: default; opacity: 1; }
 .group { gap: 14px; align-items: center; }
 .kv .row { align-items: center; }
 .foot { margin-top: 12px; }

@@ -343,9 +343,10 @@ many receivers and senders, where they come from, and in a word how they are doi
 red border when something is offline or failed. A tile opens the device's own page
 (`DeviceDetail.vue`, `#/virtual-devices/<id>`), where receivers and senders are **one** list
 — `ports.ts` turns virtual receivers, receiver proxies and sender copies into one shape. A
-row says what the port is, what it is connected to and its state; group and role, where it
-is shared, the stream's addresses and Remove are in the opened row. Filters (receivers,
-senders, problems), a search, and ticking several ports to share or remove them at once.
+row says what the port is, what it is connected to, which registries it is shared in —
+chosen right there, a chip per registry — and its state; group and role and the stream's
+addresses are in the opened row. Filters (receivers, senders, problems), a search, and
+ticking ports to remove them or to share several at once.
 
 The registry (`RegistryBrowser.vue`) is not on screen all the time. It opens beside the
 content from the place a copy goes to, so the target is never in doubt: *Add from registry*
