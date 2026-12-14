@@ -600,7 +600,7 @@ test('copies run away from the registry they come from — the bridge has no dir
   assert.equal(internal.patches.at(-1)!.receiverId, ORIGIN_RECEIVER);
 });
 
-test('grouping travels: a proxy keeps its original group, and so does the sender behind it', async (t) => {
+test('grouping: a proxy joins the group of its node with its original role, and can be regrouped', async (t) => {
   const internal = await startStub();
   const partner = await startStub();
   const dir = await mkdtemp(join(tmpdir(), 'nmos-mirror-'));
@@ -631,7 +631,9 @@ test('grouping travels: a proxy keeps its original group, and so does the sender
 
   const tagOf = (posts: Stub['posts'], label: string) =>
     (posts.filter((p) => p.data.label === label).at(-1)?.data.tags as Record<string, string[]> | undefined)?.['urn:x-nmos:tag:grouphint/v1.0'];
-  assert.deepEqual(tagOf(internal.posts, 'Proxy MON03'), ['Monitor wall:Video 1:device']);
+  // The node's name, not the original's "Monitor wall": every port of the node shares one
+  // group unless the operator says otherwise. The original's role is kept.
+  assert.deepEqual(tagOf(internal.posts, 'Proxy MON03'), ['NMOS Federation:Video 1']);
   assert.deepEqual(tagOf(internal.posts, 'Cam 1 audio'), ['Cam 1:Audio 1'], 'role derived from the format');
 
   await engine.activate('proxy', {

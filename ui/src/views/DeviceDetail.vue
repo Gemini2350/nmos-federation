@@ -243,7 +243,7 @@ watch(() => props.id, () => { picked.value = new Set(); open.value = new Set(); 
                   <template v-if="p.state.detail"><span>Note</span><span>{{ p.state.detail }}</span></template>
                   <span>Direction</span><span>{{ p.direction || '—' }}</span>
                   <template v-if="grouping">
-                    <span>Group<InfoHint text="Natural grouping (BCP-002-01): controllers show ports of one group together. Empty takes the original's group." /></span>
+                    <span>Group<InfoHint text="Natural grouping (BCP-002-01): controllers show ports of one group together. Empty puts the port in the group of its virtual device, named like it; the role is then the original's, or the port's name." /></span>
                     <span class="row group">
                       <EditableName :value="groupOf(p).group" allow-empty chain="group" :placeholder="groupOf(p).hint?.group ?? 'No group'" @save="(group) => regroup(p, { group })" />
                       <EditableName :value="groupOf(p).role" allow-empty chain="role" :placeholder="groupOf(p).hint?.role ?? 'Role'" @save="(role) => regroup(p, { role })" />

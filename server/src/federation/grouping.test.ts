@@ -11,28 +11,56 @@ test('group hints parse in all the forms found in a real registry', () => {
   assert.equal(formatGroupHint({ group: 'A', role: 'B', scope: 'node' }), 'A:B:node');
 });
 
-test('a copy keeps its original grouping', () => {
-  const hints = groupHints([
-    { key: 'p1', format: 'video', origin: { hint: 'Service 01:Video 1', deviceId: 'vb' } },
-    { key: 'p2', format: 'audio', origin: { hint: 'Service 01:Audio 1', deviceId: 'vb' } },
-    { key: 'p3', format: 'video', origin: { hint: null, deviceId: 'x' } },
-  ]);
-  assert.deepEqual(hints.get('p1'), { group: 'Service 01', role: 'Video 1' });
-  assert.deepEqual(hints.get('p2'), { group: 'Service 01', role: 'Audio 1' });
-  assert.equal(hints.has('p3'), false, 'nothing to inherit, nothing invented');
+test('every port is in the group of its node, a copy with its original role', () => {
+  const hints = groupHints(
+    [
+      { key: 'p1', format: 'video', label: 'Service 01 Video', origin: { hint: 'Service 01:Video 1', deviceId: 'vb' } },
+      { key: 'p2', format: 'audio', label: 'Service 01 Audio', origin: { hint: 'Service 01:Audio 1', deviceId: 'vb' } },
+      { key: 'p3', format: 'audio', label: 'HotelRadio', origin: { hint: null, deviceId: 'x' } },
+      { key: 'free', format: 'video', label: 'Studio feed 1' },
+    ],
+    'ZDF Demo',
+  );
+  // One group for all four — a controller showed the hinted and the unhinted copies as
+  // the same device twice while the originals' groups were taken over.
+  assert.deepEqual(hints.get('p1'), { group: 'ZDF Demo', role: 'Video 1' });
+  assert.deepEqual(hints.get('p2'), { group: 'ZDF Demo', role: 'Audio 1' });
+  assert.deepEqual(hints.get('p3'), { group: 'ZDF Demo', role: 'HotelRadio' }, 'no original role: its name');
+  assert.deepEqual(hints.get('free'), { group: 'ZDF Demo', role: 'Studio feed 1' });
 });
 
-test('the same group name from two original devices does not merge', () => {
-  // "Receive0" exists on every SDI card; copied into one federation device they would
-  // otherwise form one group of two unrelated signals.
+test('a role is unique in the node group: ports that would share one take their names', () => {
+  const hints = groupHints(
+    [
+      { key: 'a', format: 'video', label: 'SDI A Video', origin: { hint: 'Receive0:Video:device', deviceId: 'cardA' } },
+      { key: 'b', format: 'video', label: 'SDI B Video', origin: { hint: 'Receive0:Video:device', deviceId: 'cardB' } },
+      { key: 'c', format: 'audio', label: 'SDI A Audio', origin: { hint: 'Receive0:Audio:device', deviceId: 'cardA' } },
+      { key: 'd', format: 'audio', label: 'Twin' },
+      { key: 'e', format: 'audio', label: 'Twin' },
+      { key: 'f', format: 'audio' },
+    ],
+    'Pool',
+  );
+  assert.equal(hints.get('a')!.role, 'SDI A Video');
+  assert.equal(hints.get('b')!.role, 'SDI B Video');
+  assert.deepEqual(hints.get('c'), { group: 'Pool', role: 'Audio' }, 'unique as it is, no scope of the original');
+  assert.deepEqual([hints.get('d')!.role, hints.get('e')!.role], ['Twin', 'Twin 2'], 'even the names are the same');
+  assert.deepEqual(hints.get('f'), { group: 'Pool', role: 'Audio 1' }, 'nothing to name it by');
+});
+
+test('a colon in a name does not cut the hint', () => {
+  const hints = groupHints([{ key: 'p', format: 'audio', label: 'Studio 1: Mix' }], 'Haus: Nord');
+  assert.equal(formatGroupHint(hints.get('p')!), 'Haus - Nord:Studio 1 - Mix');
+  assert.deepEqual(parseGroupHint(formatGroupHint(hints.get('p')!)), { group: 'Haus - Nord', role: 'Studio 1 - Mix' });
+});
+
+test('without a node name only what the operator grouped has a hint', () => {
   const hints = groupHints([
-    { key: 'a', format: 'video', origin: { hint: 'Receive0:Video:device', deviceId: 'cardA', deviceLabel: 'SDI A' } },
-    { key: 'b', format: 'video', origin: { hint: 'Receive0:Video:device', deviceId: 'cardB', deviceLabel: 'SDI B' } },
-    { key: 'c', format: 'audio', origin: { hint: 'Receive0:Audio:device', deviceId: 'cardA', deviceLabel: 'SDI A' } },
+    { key: 'p1', format: 'video', label: 'A', origin: { hint: 'Service 01:Video 1', deviceId: 'vb' } },
+    { key: 'p2', format: 'video', label: 'B', group: 'Cam 1' },
   ]);
-  assert.equal(hints.get('a')!.group, 'SDI A / Receive0');
-  assert.equal(hints.get('b')!.group, 'SDI B / Receive0');
-  assert.equal(hints.get('c')!.group, 'SDI A / Receive0', 'still together with its own video');
+  assert.equal(hints.has('p1'), false);
+  assert.deepEqual(hints.get('p2'), { group: 'Cam 1', role: 'Video 1' });
 });
 
 test('a group typed by the operator wins, roles derived per format for free receivers', () => {
@@ -67,6 +95,9 @@ test('a role typed by the operator replaces the original or derived one', () => 
   assert.deepEqual(hints.get('a1'), { group: 'Cam 1', role: 'Ton L/R' });
   // Own roles do not take a number, so the next derived one is still "Audio 1".
   assert.deepEqual(hints.get('a2'), { group: 'Cam 1', role: 'Audio 1' });
-  assert.deepEqual(hints.get('copy'), { group: 'Service 01', role: 'Programm', scope: 'device' }, 'inherited group, own role');
+  assert.equal(hints.has('copy'), false, 'no node name given, and the original group is not taken over');
   assert.equal(hints.has('lonely'), false, 'a role without any group is no group');
+
+  const inNode = groupHints([{ key: 'copy', format: 'video', label: 'PGM', role: 'Programm', origin: { hint: 'Service 01:Video 1:device', deviceId: 'vb' } }], 'Pool');
+  assert.deepEqual(inNode.get('copy'), { group: 'Pool', role: 'Programm' }, 'the node group, own role');
 });

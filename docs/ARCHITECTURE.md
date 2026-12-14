@@ -119,27 +119,33 @@ so a foreign system sees which signals belong together.
 ### Natural grouping
 
 Ports carry the BCP-002-01 tag `urn:x-nmos:tag:grouphint/v1.0` (`<group>:<role>[:<scope>]`),
-so a controller shows the video, audio and ancillary of one source together
-(`federation/grouping.ts`). Where a port's hint comes from, in order:
+so a controller shows what belongs together as one group (`federation/grouping.ts`).
 
-1. a group the operator typed for it — the role is then the original's, or derived
-   from the format for a free virtual receiver ("Video 1", "Audio 1", "Audio 2");
-2. for a copy, the original's own hint, read when the copy is made (copies older than
-   this feature get it once after startup, `POST /api/mirrors/origins`);
-3. nothing.
+A port's **group** is, in order:
 
-The role can be overridden the same way, on top of whichever group applies; empty
-means the original's or the derived one. A role alone makes no group.
+1. a group the operator typed for it;
+2. the name of its node — the bridge, "virtual device" in the GUI. Every port has a
+   group, and by default all ports of a node share this one.
+
+The original's own group is not taken over. It used to be, and a device holding copies of
+several originals then published a mix — two senders in their original's "IP OUT 0",
+twenty-six without any hint — which a controller showed as the same device twice.
+
+Its **role** is, in order: a role the operator typed; for a copy, the original's role
+(read when the copy is made; copies older than this get it once after startup, `POST
+/api/mirrors/origins`); in the node's group the port's name, in a group the operator
+typed a number per format ("Video 1", "Audio 2"). A role is unique in its group, so
+ports of the node's group that would share one — the "Video" of two original devices —
+take their names instead. A colon in a name is written " - ", since it separates the
+parts of the hint.
 
 Grouping is a per-bridge switch (`bridge.grouping`, missing = on), like NAT. Off
 publishes no group hints at all; the groups and roles set stay stored and return when
 it is switched back on. Switching it changes registrations only, no channel is rebuilt.
+Renaming the bridge renames the group with it.
 
 The sender a channel publishes on the other side carries the same hint as the port it
-came from, so the grouping holds across the bridge. Group names are only unique per
-device ("Receive0" exists on every SDI card), and one federation device can hold copies
-of several original devices — an inherited name that comes from more than one original
-device therefore gets that device's label in front ("SDI A / Receive0").
+came from, so the grouping holds across the bridge.
 
 ### Resources per channel
 

@@ -107,8 +107,10 @@ a virtual receiver.
   receivers that do not are shown as not controllable.
 
 Both hang off a device, and through it off its virtual device, which supplies the registries and
-the NAT setting. Copies keep their original's **natural grouping** (BCP-002-01 group
-hints), and every port can be put into a group of its own in its opened row. The direction comes from the registry you copy from: a copy always runs
+the NAT setting. Every port carries a **natural grouping** hint (BCP-002-01): by default all
+ports of a virtual device share one group, named like it, so a controller shows them
+together — with the original's role, or else the port's name. Every port can be put into a
+group of its own in its opened row. The direction comes from the registry you copy from: a copy always runs
 into the virtual device's other domain. Each copy can be renamed, and the registries it is
 shared in are chosen in its row; tick ports to remove them or to share several in one go.
 

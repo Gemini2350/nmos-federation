@@ -1,24 +1,25 @@
 /**
  * Natural grouping (AMWA BCP-002-01) for the ports of a federation device.
  *
- * A controller groups senders and receivers that belong together — the video, audio
- * and ancillary of one camera — by the tag `urn:x-nmos:tag:grouphint/v1.0`, whose value
- * is `<group>:<role>[:<scope>]`. Most devices in the field set it; a copy that dropped it
- * turned a tidy "Service 01: Video 1, Audio 1, Anc 1" into three loose entries.
+ * A controller groups senders and receivers that belong together by the tag
+ * `urn:x-nmos:tag:grouphint/v1.0`, whose value is `<group>:<role>[:<scope>]`.
  *
- * Where a port's hint comes from, in order:
- *  1. a group the operator typed for it — the role is then the original's, or derived
- *     from the format ("Video 1", "Audio 2") for a free virtual receiver;
- *  2. for a copy, the original's own hint;
- *  3. nothing.
+ * Where a port's group comes from, in order:
+ *  1. a group the operator typed for it;
+ *  2. the name of its node — the virtual device. Every port has a group, and by default
+ *     they all share this one.
  *
- * The role can be overridden the same way, on top of whichever group applies. A role
- * alone does not make a group: without a group there is nothing to be a role in.
+ * The original's own group is NOT taken over. It was, and a device holding copies of
+ * several originals then published a mix: two senders in their original's "IP OUT 0",
+ * twenty-six without any hint. A controller showed that as the same device twice.
  *
- * One federation device can hold copies of several original devices, and group names
- * are only unique per device ("Receive0" exists on every SDI card). Two originals from
- * different devices with the same group name would merge into one group here, so such
- * a name gets its original device's label in front.
+ * And its role:
+ *  1. a role the operator typed;
+ *  2. for a copy, the original's role ("Video 1");
+ *  3. in the node's group the port's name; in a group the operator typed, derived from
+ *     the format ("Video 1", "Audio 2").
+ * A role has to be unique in its group, so two ports of the node's group that would
+ * share one — the "Video" of two original devices — take their names instead.
  */
 
 export const GROUPHINT = 'urn:x-nmos:tag:grouphint/v1.0';
@@ -52,32 +53,33 @@ export interface Port {
   /** The channel key: a virtual receiver's id, or `mirror-<id>` for a sender copy. */
   key: string;
   format: 'video' | 'audio' | 'data';
-  /** Group the operator set; empty = none. */
+  /** The port's name, which is its role in the node's group when nothing else is. */
+  label?: string;
+  /** Group the operator set; empty = the node's. */
   group?: string;
-  /** Role the operator set; empty = the original's, or derived from the format. */
+  /** Role the operator set; empty = the original's, the port's name, or derived from the format. */
   role?: string;
-  /** For a copy: the original's hint and the device it sits on. */
+  /** For a copy: the original's hint. Only its role is used. */
   origin?: { hint: string | null | undefined; deviceId: string; deviceLabel?: string | null };
 }
 
 const ROLE: Record<Port['format'], string> = { video: 'Video', audio: 'Audio', data: 'Data' };
 
-/** Effective hint per port key, for the ports of ONE federation device, in their order. */
-export function groupHints(ports: Port[]): Map<string, GroupHint> {
-  const out = new Map<string, GroupHint>();
+/** A colon separates group, role and scope, so a name carrying one would be cut there. */
+const plain = (s: string | null | undefined): string => (s ?? '').replace(/\s*:\s*/g, ' - ').trim();
 
-  // Inherited names that come from more than one original device would merge here.
-  const devicesPerGroup = new Map<string, Set<string>>();
-  for (const p of ports) {
-    if (p.group?.trim()) continue;
-    const hint = parseGroupHint(p.origin?.hint);
-    if (!hint || !p.origin) continue;
-    const set = devicesPerGroup.get(hint.group) ?? new Set<string>();
-    set.add(p.origin.deviceId);
-    devicesPerGroup.set(hint.group, set);
-  }
+/**
+ * Effective hint per port key, for the ports of ONE federation device, in their order.
+ * `nodeGroup` is the name of the node they belong to; without one, only ports the
+ * operator grouped get a hint.
+ */
+export function groupHints(ports: Port[], nodeGroup?: string): Map<string, GroupHint> {
+  const out = new Map<string, GroupHint>();
+  const shared = plain(nodeGroup);
 
   const pendingRole: Port[] = [];
+  /** Ports of the node's group whose role is not the operator's, by that role. */
+  const byRole = new Map<string, Port[]>();
   for (const p of ports) {
     const own = p.group?.trim();
     const ownRole = p.role?.trim();
@@ -88,17 +90,36 @@ export function groupHints(ports: Port[]): Map<string, GroupHint> {
       else pendingRole.push(p);
       continue;
     }
-    if (!inherited || !p.origin) continue;
-    const clash = (devicesPerGroup.get(inherited.group)?.size ?? 0) > 1;
-    const prefix = p.origin.deviceLabel?.trim() || p.origin.deviceId.slice(0, 8);
-    out.set(p.key, {
-      ...inherited,
-      group: clash ? `${prefix} / ${inherited.group}` : inherited.group,
-      ...(ownRole ? { role: ownRole } : {}),
-    });
+    if (!shared) continue;
+    if (ownRole) {
+      out.set(p.key, { group: shared, role: ownRole });
+      continue;
+    }
+    const role = plain(inherited?.role) || plain(p.label);
+    if (!role) {
+      pendingRole.push({ ...p, group: shared });
+      continue;
+    }
+    out.set(p.key, { group: shared, role });
+    byRole.set(role, [...(byRole.get(role) ?? []), p]);
   }
 
-  // Free virtual receivers in a group: number the roles per format, in port order.
+  // The same role twice in the node's group: the names tell them apart. Two ports that
+  // are even named alike keep the first as it is and number the rest.
+  const shares = new Set([...byRole.values()].filter((same) => same.length > 1).flat().map((p) => p.key));
+  const taken = new Set(ports.filter((p) => !shares.has(p.key) && out.get(p.key)?.group === shared).map((p) => out.get(p.key)!.role));
+  for (const [role, same] of byRole) {
+    if (same.length < 2) continue;
+    for (const p of same) {
+      const name = plain(p.label) || role;
+      let unique = name;
+      for (let n = 2; taken.has(unique); n++) unique = `${name} ${n}`;
+      taken.add(unique);
+      out.set(p.key, { group: shared, role: unique });
+    }
+  }
+
+  // No role to take from anywhere: number them per format, in port order.
   const counters = new Map<string, number>();
   for (const p of pendingRole) {
     const group = p.group!.trim();

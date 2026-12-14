@@ -465,6 +465,7 @@ export class Engine {
       return {
         key: vrx.id,
         format: vrx.format,
+        label: vrx.label,
         group: vrx.group,
         role: vrx.role,
         ...(mirror ? { origin: { hint: mirror.originGroupHint, deviceId: mirror.originDeviceId, deviceLabel: mirror.originDeviceLabel } } : {}),
@@ -478,12 +479,14 @@ export class Engine {
       ports.push({
         key,
         format,
+        label: m.label || m.originLabel,
         group: m.group,
         role: m.role,
         origin: { hint: m.originGroupHint, deviceId: m.originDeviceId, deviceLabel: m.originDeviceLabel },
       });
     }
-    return groupHints(ports);
+    // Ports nobody grouped share the group of their node, named like it.
+    return groupHints(ports, this.bridgeFor(device)?.label);
   }
 
   /**
