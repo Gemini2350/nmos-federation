@@ -6,11 +6,12 @@ import { dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 
 import { ConfigStore } from './config/store.js';
-import { registriesOf, type DomainConfig } from './config/schema.js';
+import { registriesOf } from './config/schema.js';
 import { StateStore } from './federation/state.js';
 import { PoolManager } from './federation/pools.js';
 import { Engine } from './federation/engine.js';
 import { registerNodeApi } from './nmos/node-api.js';
+import { NodeApiListeners } from './nmos/listeners.js';
 import type { Annotator } from './nmos/annotation-api.js';
 import { registerRestApi } from './api/rest.js';
 import { acceptEmptyJson } from './api/http.js';
@@ -52,10 +53,6 @@ async function main() {
   const engine = new Engine({ config: () => store.current, state, pools, drivers });
 
   // --- NMOS APIs: one listener per domain on that domain's IP ---------------
-  const nmosApps: FastifyInstance[] = [];
-  /** Domains whose address is not (yet) on this host, retried until it is. */
-  const waitingForAddress = new Map<string, DomainConfig>();
-
   // IS-13 PATCHes arrive on the node APIs but change the configuration, so they go
   // through the REST write queue. The GUI app is created after the node APIs are bound;
   // until then a PATCH is answered 503.
@@ -66,66 +63,22 @@ async function main() {
     return { status: res.statusCode, body: res.json() };
   };
 
-  const bindNodeApi = async (domain: DomainConfig): Promise<void> => {
-    // Controllers differ in whether they add or strip a trailing slash, and the hrefs
-    // we publish must resolve either way — see nmos/node-api.ts.
-    const app = Fastify({ logger: false, routerOptions: { ignoreTrailingSlash: true } });
-    acceptEmptyJson(app);
-    registerNodeApi(app, domain, engine, state, annotate);
-    // If two domains share an IP (lab setup), the configured port is already
-    // taken. Take the next free one and set the href accordingly — better than
-    // leaving a domain without a node API.
-    let lastError: Error | null = null;
-    for (let offset = 0; offset < 10; offset++) {
-      const port = cfg.nmosPort + offset;
-      try {
-        await app.listen({ host: domain.iface.address, port });
-        engine.setDomainPort(domain.id, port);
-        nmosApps.push(app);
-        waitingForAddress.delete(domain.id);
-        log.info(
-          { domain: domain.id, address: `${domain.iface.address}:${port}`, ...(offset ? { note: 'configured port was taken' } : {}) },
-          'node API bound',
-        );
-        return;
-      } catch (e) {
-        lastError = e as Error;
-        if ((e as { code?: string }).code !== 'EADDRINUSE') break;
-      }
-    }
-    await app.close();
-    const code = (lastError as { code?: string } | null)?.code;
-    if (code === 'EADDRNOTAVAIL') {
-      // Typically a boot race: Docker starts the container before DHCP has handed the
-      // interface its address. Binding once and giving up left the domain without a
-      // node API until someone restarted the container by hand.
-      engine.markNodeApiUnavailable(domain.id, `${domain.iface.address} is not an address of this host (yet) — retrying`);
-      if (!waitingForAddress.has(domain.id)) {
-        log.warn({ domain: domain.id, address: domain.iface.address }, 'address not on this host — node API retries until it appears');
-      }
-      waitingForAddress.set(domain.id, domain);
-      return;
-    }
-    const reason = lastError?.message ?? 'could not bind';
-    engine.markNodeApiUnavailable(domain.id, reason);
-    log.error({ domain: domain.id, address: domain.iface.address, reason }, 'node API could not bind — domain stays without an API');
-  };
-
-  for (const domain of cfg.domains.filter((d) => d.enabled)) await bindNodeApi(domain);
+  const nodeApis = new NodeApiListeners(
+    engine,
+    (app, domain) => registerNodeApi(app, domain, engine, state, annotate),
+    () => store.current.nmosPort,
+  );
+  await nodeApis.sync(cfg.domains);
 
   const ADDRESS_RETRY_MS = 5_000;
   let retrying = false;
   const addressRetry = setInterval(async () => {
-    if (retrying || waitingForAddress.size === 0) return;
+    if (retrying || nodeApis.waitingCount === 0) return;
     retrying = true;
     try {
-      const before = waitingForAddress.size;
-      // In configuration order, so domains sharing an address get the same ports as
-      // they would have at a clean start.
-      for (const domain of [...waitingForAddress.values()]) await bindNodeApi(domain);
       // The published hrefs carry the bound port, which may differ from the default —
       // re-register so the registries point at a listener that exists.
-      if (waitingForAddress.size < before) await engine.syncRegistries();
+      if (await nodeApis.retryWaiting()) await engine.syncRegistries();
     } catch (e) {
       log.error({ err: String(e) }, 'node API retry failed');
     } finally {
@@ -149,6 +102,9 @@ async function main() {
     } else {
       log.warn({ channels: engine.channels().length }, 'pool changes take effect once no channel is active any more');
     }
+    // Before the registries: a domain that was just added, switched on or moved needs
+    // its listener, and what is registered next carries that listener's port.
+    await nodeApis.sync(store.current.domains);
     await engine.restartRegistries();
   });
   const uiDir = join(here, '..', 'public');
@@ -214,7 +170,7 @@ async function main() {
     clearInterval(addressRetry);
     clearInterval(rebindInterval);
     await engine.stop();
-    await Promise.allSettled([gui.close(), ...nmosApps.map((a) => a.close())]);
+    await Promise.allSettled([gui.close(), nodeApis.close()]);
     process.exit(0);
   };
   process.on('SIGTERM', shutdown);

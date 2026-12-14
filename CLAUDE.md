@@ -31,6 +31,7 @@ server/src/
   nmos/query-client.ts      IS-04 query API, read-only — browsing a registry
   nmos/is05-client.ts       drives a FOREIGN receiver (receiver proxies)
   nmos/node-api.ts          IS-04 node API, IS-05 vRX/vTX, /transportfile
+  nmos/listeners.ts         one node API listener per domain, kept in step with the settings
   nmos/control-proxy.ts     IS-12 / IS-08 of an original, proxied with ids translated
   nmos/annotation*.ts       IS-13: bridge node, devices, receivers, copies renamable from a controller
   federation/passthrough.ts when a device passes an original's controls through
@@ -105,12 +106,20 @@ Everything is testable without hardware: `switch/mock.ts` logs the commands and
 - **Two ports:** `port` (GUI/REST, 0.0.0.0) and `nmosPort` (node/connection API,
   bound per domain to that domain's IP). If two domains share an IP, the second takes
   the next free port and its `href` follows.
+- **Node API listeners follow the configuration** (`nmos/listeners.ts`, synced on every
+  settings save, before the registries). Bound only at start, a domain added in the GUI
+  had no listener while its senders were registered with the default port — on a shared
+  IP that is the other domain's listener, which answered 404 even for the transport file.
 - **IS-13 writes go through the REST queue** (`PATCH /api/annotations/…`, reached from the
   node API via `inject`). Its Annotation API is per bridge node (`/x-nmos-bridge/<node>/…`)
   because one node API serves several bridges. Managed tags (group hint, alias) always win
   the tag merge; a group hint PATCH sets group/role instead of being stored as a tag.
 - **"Virtual Device" is the GUI's word for a bridge.** Only user-facing text uses it; code,
   config keys and the REST API say `bridge`.
+- **Every port is in a group, by default its node's** (`federation/grouping.ts`): the hint is
+  `<bridge label>:<role>`, the role the original's or else the port's name. The original's
+  *group* is not taken over — a mix of hinted and unhinted copies in one device showed up in
+  a controller as the same device twice.
 - **A followed device never deletes copies on its own.** A registry cannot tell a restart
   from a deletion, so a missing port goes offline with the same id. Re-binding runs before
   following, or a port that only changed its id gets copied twice.

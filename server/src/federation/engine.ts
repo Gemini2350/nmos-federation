@@ -202,6 +202,12 @@ export class Engine {
     this.nodeApiErrors.delete(domainId);
   }
 
+  /** Its listener is closed: hrefs fall back to the default port until it is bound again. */
+  clearDomainPort(domainId: string): void {
+    this.domainPorts.delete(domainId);
+    this.nodeApiErrors.delete(domainId);
+  }
+
   /**
    * A domain whose address is not on this host gets no listener, and until now that was
    * only a line in the log — the registry still held a node whose href answered nothing,
