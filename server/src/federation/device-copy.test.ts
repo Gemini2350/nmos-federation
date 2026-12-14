@@ -278,6 +278,38 @@ test('copying a device copies all of it, and what it gains later follows', async
   assert.equal(store.current.mirrors.length, 2);
 });
 
+test('a device copied 1:1 keeps the groups of its original, until it stops following', async (t) => {
+  const { origin, store, engine, app, copyDevice } = await setup(t);
+  const hint = 'urn:x-nmos:tag:grouphint/v1.0';
+  origin.addSender(uuid(11), 'Service 01 Video');
+  origin.addSender(uuid(12), 'Service 01 Audio');
+  origin.addSender(uuid(13), 'Talkback');
+  Object.assign(origin.senders[0]!, { tags: { [hint]: ['Service 01:Video 1'] } });
+  Object.assign(origin.senders[1]!, { tags: { [hint]: ['Service 01:Audio 1'] } });
+
+  const res = await copyDevice();
+  assert.equal(res.statusCode, 200, res.body);
+  const id = (res.json() as { device: FederationDevice }).device.id;
+  const hints = () => {
+    const device = store.current.devices.find((x) => x.id === id)!;
+    const of = engine.groupHintsOf(device);
+    return store.current.mirrors.map((m) => [m.originLabel, of.get(`mirror-${m.id}`)] as const);
+  };
+  assert.deepEqual(hints(), [
+    ['Service 01 Video', { group: 'Service 01', role: 'Video 1' }],
+    ['Service 01 Audio', { group: 'Service 01', role: 'Audio 1' }],
+    ['Talkback', undefined],
+  ]);
+
+  // No longer 1:1: ordinary copies, in the group of their node like any other.
+  await app.inject({ method: 'DELETE', url: `/api/devices/${id}/follow` });
+  assert.deepEqual(hints(), [
+    ['Service 01 Video', { group: 'Bridge', role: 'Video 1' }],
+    ['Service 01 Audio', { group: 'Bridge', role: 'Audio 1' }],
+    ['Talkback', { group: 'Bridge', role: 'Talkback' }],
+  ]);
+});
+
 test('a device already partly copied is taken over, not copied again', async (t) => {
   const { origin, store, app, copyDevice } = await setup(t);
   origin.addSender(uuid(11), 'TX 1');

@@ -119,7 +119,8 @@ Everything is testable without hardware: `switch/mock.ts` logs the commands and
 - **Every port is in a group, by default its node's** (`federation/grouping.ts`): the hint is
   `<bridge label>:<role>`, the role the original's or else the port's name. The original's
   *group* is not taken over — a mix of hinted and unhinted copies in one device showed up in
-  a controller as the same device twice.
+  a controller as the same device twice. Only a device copied 1:1 (`device.follows`) keeps
+  its original's hints as they are, for the ports of that original.
 - **A followed device never deletes copies on its own.** A registry cannot tell a restart
   from a deletion, so a missing port goes offline with the same id. Re-binding runs before
   following, or a port that only changed its id gets copied twice.

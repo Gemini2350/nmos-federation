@@ -13,6 +13,10 @@
  * several originals then published a mix: two senders in their original's "IP OUT 0",
  * twenty-six without any hint. A controller showed that as the same device twice.
  *
+ * The exception is a device copied 1:1: it is its original on the other side, so the
+ * original's ports keep the original's hint as it is — group, role and scope, and no
+ * hint where the original has none. A group or role the operator typed still wins.
+ *
  * And its role:
  *  1. a role the operator typed;
  *  2. for a copy, the original's role ("Video 1");
@@ -59,8 +63,11 @@ export interface Port {
   group?: string;
   /** Role the operator set; empty = the original's, the port's name, or derived from the format. */
   role?: string;
-  /** For a copy: the original's hint. Only its role is used. */
-  origin?: { hint: string | null | undefined; deviceId: string; deviceLabel?: string | null };
+  /**
+   * For a copy: the original's hint. Only its role is used — unless the port is `kept`,
+   * a port of the original its device is a 1:1 copy of: then the hint is taken as it is.
+   */
+  origin?: { hint: string | null | undefined; deviceId: string; deviceLabel?: string | null; kept?: boolean };
 }
 
 const ROLE: Record<Port['format'], string> = { video: 'Video', audio: 'Audio', data: 'Data' };
@@ -88,6 +95,11 @@ export function groupHints(ports: Port[], nodeGroup?: string): Map<string, Group
       if (ownRole) out.set(p.key, { group: own, role: ownRole });
       else if (inherited) out.set(p.key, { group: own, role: inherited.role });
       else pendingRole.push(p);
+      continue;
+    }
+    if (p.origin?.kept) {
+      // 1:1: what the original says, and nothing where it says nothing.
+      if (inherited) out.set(p.key, { ...inherited, ...(ownRole ? { role: ownRole } : {}) });
       continue;
     }
     if (!shared) continue;

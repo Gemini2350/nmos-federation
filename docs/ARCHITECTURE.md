@@ -131,6 +131,12 @@ The original's own group is not taken over. It used to be, and a device holding 
 several originals then published a mix — two senders in their original's "IP OUT 0",
 twenty-six without any hint — which a controller showed as the same device twice.
 
+A device copied 1:1 is the exception: it is its original on the other side, so the
+original's ports keep its hint as it is — group, role and scope — and have none where
+the original has none. A group or role the operator typed still wins, and ports that
+are not the original's (a free receiver, a copy from elsewhere) follow the rule above.
+Once the device stops following, its copies are ordinary ones in the node's group.
+
 Its **role** is, in order: a role the operator typed; for a copy, the original's role
 (read when the copy is made; copies older than this get it once after startup, `POST
 /api/mirrors/origins`); in the node's group the port's name, in a group the operator

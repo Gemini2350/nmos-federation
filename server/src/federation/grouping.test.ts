@@ -48,6 +48,30 @@ test('a role is unique in the node group: ports that would share one take their 
   assert.deepEqual(hints.get('f'), { group: 'Pool', role: 'Audio 1' }, 'nothing to name it by');
 });
 
+test('a device copied 1:1 keeps the groups of its original', () => {
+  const kept = { deviceId: 'vb', kept: true };
+  const hints = groupHints(
+    [
+      { key: 'v', format: 'video', label: 'Service 01 Video', origin: { ...kept, hint: 'Service 01:Video 1' } },
+      { key: 'a', format: 'audio', label: 'Service 01 Audio', origin: { ...kept, hint: 'Service 01:Audio 1:device' } },
+      { key: 'bare', format: 'audio', label: 'Talkback', origin: { ...kept, hint: null } },
+      { key: 'renamed', format: 'data', label: 'Anc', role: 'Untertitel', origin: { ...kept, hint: 'Service 01:Anc 1' } },
+      { key: 'moved', format: 'video', label: 'PGM', group: 'Gallery', origin: { ...kept, hint: 'Service 02:Video 1' } },
+      // Not of the original: a copy from elsewhere and a free receiver, added by hand.
+      { key: 'guest', format: 'video', label: 'CAM 9', origin: { hint: 'IP OUT 0:Video', deviceId: 'other' } },
+      { key: 'free', format: 'audio', label: 'Return' },
+    ],
+    'ZDF Demo',
+  );
+  assert.deepEqual(hints.get('v'), { group: 'Service 01', role: 'Video 1' });
+  assert.deepEqual(hints.get('a'), { group: 'Service 01', role: 'Audio 1', scope: 'device' }, 'the scope too');
+  assert.equal(hints.has('bare'), false, 'no hint on the original, none here');
+  assert.deepEqual(hints.get('renamed'), { group: 'Service 01', role: 'Untertitel' }, 'a typed role wins');
+  assert.deepEqual(hints.get('moved'), { group: 'Gallery', role: 'Video 1' }, 'a typed group wins');
+  assert.deepEqual(hints.get('guest'), { group: 'ZDF Demo', role: 'Video' }, 'the rule for everything else');
+  assert.deepEqual(hints.get('free'), { group: 'ZDF Demo', role: 'Return' });
+});
+
 test('a colon in a name does not cut the hint', () => {
   const hints = groupHints([{ key: 'p', format: 'audio', label: 'Studio 1: Mix' }], 'Haus: Nord');
   assert.equal(formatGroupHint(hints.get('p')!), 'Haus - Nord:Studio 1 - Mix');

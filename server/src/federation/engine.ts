@@ -460,6 +460,13 @@ export class Engine {
    * group as the port it came from.
    */
   groupHintsOf(device: FederationDevice): Map<string, GroupHint> {
+    // A device copied 1:1 is its original on the other side: that original's ports keep its hints.
+    const origin = (m: MirrorEntry) => ({
+      hint: m.originGroupHint,
+      deviceId: m.originDeviceId,
+      deviceLabel: m.originDeviceLabel,
+      ...(device.follows?.registryId === m.registryId && device.follows.originDeviceId === m.originDeviceId ? { kept: true } : {}),
+    });
     const ports: Port[] = this.receiversOf(device).map((vrx) => {
       const mirror = vrx.proxyFor && this.cfg.mirrors.find((m) => m.id === vrx.proxyFor!.mirrorId);
       return {
@@ -468,7 +475,7 @@ export class Engine {
         label: vrx.label,
         group: vrx.group,
         role: vrx.role,
-        ...(mirror ? { origin: { hint: mirror.originGroupHint, deviceId: mirror.originDeviceId, deviceLabel: mirror.originDeviceLabel } } : {}),
+        ...(mirror ? { origin: origin(mirror) } : {}),
       };
     });
     for (const m of this.cfg.mirrors.filter((x) => x.kind === 'sender' && x.deviceId === device.id)) {
@@ -482,7 +489,7 @@ export class Engine {
         label: m.label || m.originLabel,
         group: m.group,
         role: m.role,
-        origin: { hint: m.originGroupHint, deviceId: m.originDeviceId, deviceLabel: m.originDeviceLabel },
+        origin: origin(m),
       });
     }
     // Ports nobody grouped share the group of their node, named like it.
